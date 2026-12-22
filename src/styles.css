@@ -25,7 +25,7 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 1
 .cards { display: grid; gap: 16px; } .card { border: 2px solid var(--k); border-radius: 14px; overflow: hidden; background: #fff; } .card:has(input:focus-visible) { outline: 3px solid var(--b); outline-offset: 3px; }
 .card label { position: relative; display: block; cursor: pointer; } .card svg { display: block; width: 100%; height: 132px; } .card-text { display: grid; gap: 6px; padding: 14px 16px 12px; } .card-text > b { font: 800 1.375rem/1.1 "Bricolage Grotesque", system-ui, sans-serif; }
 .facts { display: grid; gap: 2px; margin-top: 4px; } .card > a { display: inline-block; padding: 8px 16px 16px; }
-.card.on { background: var(--m); box-shadow: 0 0 0 3px var(--k); } .card.on label::after { content: "Our pick"; position: absolute; top: 12px; left: 12px; background: var(--k); color: var(--p); font-weight: 700; padding: 7px 12px; border-radius: 8px; }
+.card.on { background: var(--m); box-shadow: 0 0 0 3px var(--k); } .card.on label::after { content: "My pick"; position: absolute; top: 12px; left: 12px; background: var(--k); color: var(--p); font-weight: 700; padding: 7px 12px; border-radius: 8px; }
 .send { position: sticky; bottom: 0; z-index: 2; display: grid; gap: 10px; background: var(--p); padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); border-top: 2px solid var(--k); }
 .err { color: var(--bad); font-weight: 600; } .ok { font-weight: 600; } .toast { background: #fff; border: 2px solid currentColor; border-radius: 10px; padding: 12px 16px; }
 .quiet, .done { padding-top: 6vh; } .mine { display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: center; } .mine svg { width: 104px; height: 80px; border-radius: 10px; } .mine div { display: grid; gap: 2px; } .mine b { font-size: 1.1875rem; }
@@ -39,3 +39,4 @@ ul { list-style: none; margin: 0; padding: 0; } .past ul, .tally { display: grid
 details { border-top: 3px solid var(--k); padding-top: 4px; } summary { font-size: 1.1875rem; padding: 12px 0; cursor: pointer; min-height: 44px; } details[open] { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); } details > :last-child:not(summary) { margin-bottom: 12px; } .settings { margin-top: 8px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 input::-webkit-date-and-time-value { text-align: left; }
+.home h3 { font: 600 1rem/1.3 "Instrument Sans", system-ui, sans-serif; margin: 4px 0 6px; }

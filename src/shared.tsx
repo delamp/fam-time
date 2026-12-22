@@ -10,10 +10,10 @@ export async function api<T>(body: Record<string, unknown>): Promise<T> {
   // Plain text on purpose: Google's script service can't answer the extra check browsers send for JSON.
   try { r = await fetch(API, { method: "POST", redirect: "follow", headers: { "content-type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...body, t: store.get("fam-token") }) }); }
   catch { throw new ApiError("Can’t reach the family sheet. Check your connection and try again.", "offline", 0); }
-  const j = (await r.json().catch(() => ({ ok: false }))) as { ok: boolean; data: T & { token?: string; houses?: string[]; drives?: Record<string, number[]> }; error?: string; code?: string };
+  const j = (await r.json().catch(() => ({ ok: false }))) as { ok: boolean; data: T & { token?: string; houses?: string[]; people?: string[][]; drives?: Record<string, number[]> }; error?: string; code?: string };
   if (!j.ok) { if (j.code === "signin") store.set("fam-token", ""); throw new ApiError(j.error ?? "Something went wrong. Try again.", j.code ?? "", r.status); }
   if (j.data.token) store.set("fam-token", j.data.token);
-  if (j.data.houses) setHouses(j.data.houses, j.data.drives ?? {});
+  if (j.data.houses) setHouses(j.data.houses, j.data.people ?? [], j.data.drives ?? {});
   return j.data;
 }
 export const store = {

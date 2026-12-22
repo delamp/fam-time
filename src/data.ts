@@ -1,8 +1,12 @@
-// House names and drive times stay out of this public code. The Google script sends them
+// Names, house names and drive times stay out of this public code. The Google script sends them
 // only to someone with the family link or the admin passcode.
 export let HOUSES: string[] = [];
+/** Who votes, grouped in the same order as HOUSES. */
+export let PEOPLE: string[][] = [];
+export const everyone = () => PEOPLE.flat();
+export const homeOf = (person: string) => PEOPLE.findIndex((l) => l.includes(person));
 let DRIVES: Record<string, number[]> = {};
-export function setHouses(houses: string[], drives: Record<string, number[]>) { HOUSES = houses; DRIVES = drives; }
+export function setHouses(houses: string[], people: string[][], drives: Record<string, number[]>) { HOUSES = houses; PEOPLE = people; DRIVES = drives; }
 
 export type Outing = {
   id: string;
@@ -87,7 +91,7 @@ export const clock = (hhmm: string, minus = 0) => {
   return `${H % 12 || 12}:${String(t % 60).padStart(2, "0")}\u00a0${H < 12 ? "am" : "pm"}`;
 };
 
-export type Vote = { house: string; favorite: string; dates: string[]; note: string; updatedAt: number };
+export type Vote = { person: string; favorite: string; dates: string[]; note: string; updatedAt: number };
 export type Result = { option: string; date: string; time: string; dinner: string; note: string; going: string[] };
 export type Round = {
   id: string; note: string; host: string; status: "open" | "closed" | "posted";

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { DINNERS, HOUSES, OUTINGS, clock, longDate, outing, seasonIndex, shortDate, type AdminState, type Round, type Vote } from "./data";
+import { DINNERS, HOUSES, OUTINGS, PEOPLE, clock, everyone, longDate, outing, seasonIndex, shortDate, type AdminState, type Round, type Vote } from "./data";
 import { Art } from "./Art";
 import { ApiError, ResultCard, api, names, resultText, shareText, store } from "./shared";
 
@@ -72,7 +72,7 @@ export function AdminPage() {
 }
 
 function Live({ r, votes, run, busy, link }: { r: Round; votes: Vote[]; run: Run; busy: boolean; link: string }) {
-  const waiting = HOUSES.filter((h) => !votes.some((v) => v.house === h));
+  const waiting = everyone().filter((h) => !votes.some((v) => v.person === h));
   const dateCount = (d: string) => votes.filter((v) => v.dates.includes(d));
   const best = Math.max(0, ...r.dates.map((d) => dateCount(d).length));
   const topDates = best ? r.dates.filter((d) => dateCount(d).length === best) : [];
@@ -84,19 +84,19 @@ function Live({ r, votes, run, busy, link }: { r: Round; votes: Vote[]; run: Run
   const ask = `Fam Time vote! Pick our next outing and the dates that work by ${shortDate(r.deadline)}: ${link}`;
   return (
     <>
-      <header><h1>{votes.length} of {HOUSES.length} houses voted</h1>
+      <header><h1>{votes.length} of {everyone().length} people voted</h1>
         <p>{r.status === "open" ? `Voting is open until ${longDate(r.deadline)}.` : "Voting is closed."}{waiting.length > 0 && ` Waiting on ${names([...waiting])}.`}</p></header>
       {r.status === "open" && waiting.length > 0 && <div className="row"><button className="btn primary" onClick={() => void shareText(ask)}>{votes.length ? "Text a reminder" : "Text the link"}</button></div>}
       <section><h2>Favorites</h2>
-        <ul className="tally">{r.options.map((o) => { const f = favCount(o); return <li key={o} className={topOuts.includes(o) ? "top" : ""}><Art id={o} /><span><b>{outing(o).name}</b>{f.length ? names(f.map((v) => v.house)) : "No votes yet"}</span><strong>{f.length}</strong></li>; })}</ul></section>
+        <ul className="tally">{r.options.map((o) => { const f = favCount(o); return <li key={o} className={topOuts.includes(o) ? "top" : ""}><Art id={o} /><span><b>{outing(o).name}</b>{f.length ? names(f.map((v) => v.person)) : "No votes yet"}</span><strong>{f.length}</strong></li>; })}</ul></section>
       <section><h2>Dates</h2>
-        <ul className="tally">{r.dates.map((d) => { const f = dateCount(d); return <li key={d} className={topDates.includes(d) ? "top" : ""}><span><b>{longDate(d)}</b>{f.length ? names(f.map((v) => v.house)) : "Nobody yet"}</span><strong>{f.length}</strong></li>; })}</ul></section>
-      {votes.some((v) => v.note) && <section><h2>Notes</h2>{votes.filter((v) => v.note).map((v) => <p key={v.house}><b>{v.house}:</b> {v.note}</p>)}</section>}
+        <ul className="tally">{r.dates.map((d) => { const f = dateCount(d); return <li key={d} className={topDates.includes(d) ? "top" : ""}><span><b>{longDate(d)}</b>{f.length ? names(f.map((v) => v.person)) : "Nobody yet"}</span><strong>{f.length}</strong></li>; })}</ul></section>
+      {votes.some((v) => v.note) && <section><h2>Notes</h2>{votes.filter((v) => v.note).map((v) => <p key={v.person}><b>{v.person}:</b> {v.note}</p>)}</section>}
       {posting ? <Post r={r} run={run} busy={busy} option={topOuts[0] ?? ""} date={topDates[0] ?? ""} tie={[topDates.length > 1 && votes.length ? "Dates are tied." : "", topOuts.length > 1 ? "Outings are tied." : ""].filter(Boolean).join(" ")} />
         : <div className="row"><button className="btn primary" onClick={() => setPosting(true)} disabled={!votes.length}>Pick the winner</button>
           {r.status === "open" ? <button className="btn" disabled={busy} onClick={() => void run({ action: "close", roundId: r.id }, "Voting is closed.")}>Close voting</button> : <Again r={r} run={run} label="Open voting again" />}</div>}
       <EnterVote r={r} votes={votes} run={run} busy={busy} />
-      <details><summary>Delete this vote</summary><p>This removes the outing choices and every house’s answers. It can’t be undone.</p>
+      <details><summary>Delete this vote</summary><p>This removes the outing choices and everyone’s answers. It can’t be undone.</p>
         <button className="btn danger" disabled={busy} onClick={() => void run({ action: "delete", roundId: r.id }, "Vote deleted.")}>Delete it for good</button></details>
     </>
   );
@@ -121,15 +121,15 @@ function Post({ r, run, busy, option, date, tie }: { r: Round; run: Run; busy: b
 
 function EnterVote({ r, votes, run, busy }: { r: Round; votes: Vote[]; run: Run; busy: boolean }) {
   const [h, setH] = useState(""), [f, setF] = useState(""), [d, setD] = useState<string[]>([]);
-  const old = votes.find((v) => v.house === h);
+  const old = votes.find((v) => v.person === h);
   return (
-    <details><summary>Enter a vote for someone</summary><p>For when a house just texts you their answer.</p>
-      <form onSubmit={(e) => { e.preventDefault(); void run({ action: "enter", roundId: r.id, house: h, favorite: f, dates: d, note: old?.note ?? "" }, `${h}’s vote is saved.`).then((ok) => { if (ok) { setH(""); setF(""); setD([]); } }); }}>
-        <label className="field">House<select required value={h} onChange={(e) => { const v = votes.find((x) => x.house === e.currentTarget.value); setH(e.currentTarget.value); setF(v?.favorite ?? ""); setD(v?.dates ?? []); }}><option value="">Choose one</option>{HOUSES.map((x) => <option key={x} value={x}>{x}{votes.some((v) => v.house === x) ? " (voted)" : ""}</option>)}</select></label>
+    <details><summary>Enter a vote for someone</summary><p>For when someone just texts you their answer.</p>
+      <form onSubmit={(e) => { e.preventDefault(); void run({ action: "enter", roundId: r.id, person: h, favorite: f, dates: d, note: old?.note ?? "" }, `${h}’s vote is saved.`).then((ok) => { if (ok) { setH(""); setF(""); setD([]); } }); }}>
+        <label className="field">Who<select required value={h} onChange={(e) => { const v = votes.find((x) => x.person === e.currentTarget.value); setH(e.currentTarget.value); setF(v?.favorite ?? ""); setD(v?.dates ?? []); }}><option value="">Choose one</option>{PEOPLE.map((l, i) => <optgroup key={HOUSES[i]} label={HOUSES[i]}>{l.map((x) => <option key={x} value={x}>{x}{votes.some((v) => v.person === x) ? " (voted)" : ""}</option>)}</optgroup>)}</select></label>
         <label className="field">Favorite<select required value={f} onChange={(e) => setF(e.currentTarget.value)}><option value="">Choose one</option>{r.options.map((x) => <option key={x} value={x}>{outing(x).name}</option>)}</select></label>
         <div className="dates">{r.dates.map((x) => <label key={x} className="pick"><input type="checkbox" checked={d.includes(x)} onChange={(e) => setD(e.currentTarget.checked ? [...d, x] : d.filter((y) => y !== x))} /><span>{longDate(x)}</span></label>)}</div>
         <button className="btn primary" disabled={busy}>{old ? "Update vote" : "Save vote"}</button>
-        {old && <button type="button" className="btn" disabled={busy} onClick={() => void run({ action: "unvote", roundId: r.id, house: h }, `${h}’s vote is removed.`).then(() => { setH(""); setF(""); setD([]); })}>Remove vote</button>}
+        {old && <button type="button" className="btn" disabled={busy} onClick={() => void run({ action: "unvote", roundId: r.id, person: h }, `${h}’s vote is removed.`).then(() => { setH(""); setF(""); setD([]); })}>Remove vote</button>}
       </form></details>
   );
 }

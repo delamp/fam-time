@@ -1,11 +1,11 @@
 import { Install } from "./Install";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HOUSES, drives, longDate, outing, shortDate, type FamilyState, type Round } from "./data";
+import { HOUSES, PEOPLE, drives, everyone, homeOf, longDate, outing, shortDate, type FamilyState, type Round } from "./data";
 import { Art } from "./Art";
 import { ApiError, ResultCard, api, names, shareText, store } from "./shared";
 
-type Draft = { house: string; favorite: string; dates: string[]; note: string; sent?: boolean };
-const empty: Draft = { house: "", favorite: "", dates: [], note: "" };
+type Draft = { person: string; favorite: string; dates: string[]; note: string; sent?: boolean };
+const empty: Draft = { person: "", favorite: "", dates: [], note: "" };
 
 export function VotePage({ code: linkCode }: { code?: string }) {
   const [code, setCode] = useState("");
@@ -71,7 +71,7 @@ function Current({ state, code, onState }: { state: FamilyState; code: string; o
   if (!r) return <section className="quiet"><h1>Nothing to vote on yet</h1><p>You’ll get a text when the next outing is up.</p></section>;
   if (r.status === "posted" && r.result) return <ResultCard r={r.result} />;
   if (r.status !== "open") return (
-    <section className="quiet"><h1>Voting has closed</h1><p>{state.voted.length} of {HOUSES.length} houses voted. The plan will show up here once it’s set.</p></section>
+    <section className="quiet"><h1>Voting has closed</h1><p>{state.voted.length} of {everyone().length} people voted. The plan will show up here once it’s set.</p></section>
   );
   return <Ballot key={r.id} r={r} state={state} code={code} onState={onState} />;
 }
@@ -88,8 +88,8 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
   useEffect(() => {
     try {
       const s = JSON.parse(store.get(key) || "null") as Draft | null;
-      if (s) { setD(s); setEditing(!(s.sent && state.voted.includes(s.house))); }
-      else { const h = store.get("fam-house"); if ((HOUSES as readonly string[]).includes(h)) setD({ ...empty, house: h }); }
+      if (s) { setD(s); setEditing(!(s.sent && state.voted.includes(s.person))); }
+      else { const h = store.get("fam-person"); if (everyone().includes(h)) setD({ ...empty, person: h }); }
     } catch { /* start fresh */ }
     // Only when a new vote opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,14 +97,14 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
   const change = (p: Partial<Draft>) => { const x = { ...d, ...p, sent: false }; setD(x); store.set(key, JSON.stringify(x)); setError(""); setClash(false); };
 
   async function send(replace = false) {
-    if (!d.house) return setError("Pick your house first.");
+    if (!d.person) return setError("Pick your name first.");
     if (!d.favorite) return setError("Pick a favorite outing.");
     setBusy(true); setError("");
     let device = store.get("fam-device");
     if (!device) { device = crypto.randomUUID(); store.set("fam-device", device); }
     try {
-      const s = await api<FamilyState>({ action: "vote", code, roundId: r.id, device, replace, house: d.house, favorite: d.favorite, dates: d.dates, note: d.note });
-      store.set(key, JSON.stringify({ ...d, sent: true })); store.set("fam-house", d.house);
+      const s = await api<FamilyState>({ action: "vote", code, roundId: r.id, device, replace, person: d.person, favorite: d.favorite, dates: d.dates, note: d.note });
+      store.set(key, JSON.stringify({ ...d, sent: true })); store.set("fam-person", d.person);
       setD({ ...d, sent: true }); setEditing(false); setClash(false); onState(s);
       window.scrollTo({ top: 0 }); setTimeout(() => top.current?.focus(), 0);
     } catch (e) {
@@ -115,27 +115,31 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
     } finally { setBusy(false); }
   }
 
-  const waiting = HOUSES.filter((h) => !state.voted.includes(h));
+  const waiting = everyone().filter((h) => !state.voted.includes(h));
   if (!editing) {
-    const line = `${d.house} voted: ${outing(d.favorite).name}. ${d.dates.length ? "We can make " + names(d.dates.map(shortDate)) + "." : "None of the dates work for us."}`;
+    const line = `${d.person} voted: ${outing(d.favorite).name}. ${d.dates.length ? "I can make " + names(d.dates.map(shortDate)) + "." : "None of the dates work for me."}`;
     return (
       <section className="done">
-        <h1 ref={top} tabIndex={-1}>{d.house} is in</h1>
+        <h1 ref={top} tabIndex={-1}>{d.person} is in</h1>
         <div className="mine"><Art id={d.favorite} /><div><b>{outing(d.favorite).name}</b><span>{d.dates.length ? names(d.dates.map(shortDate)) : "None of the dates work"}</span></div></div>
-        <p>{waiting.length ? `Still waiting on ${names([...waiting])}.` : "Every house has voted."} The plan will show up at this same link.</p>
-        <button className="btn" onClick={() => setEditing(true)}>Change our vote</button>
+        <p>{waiting.length ? `Still waiting on ${names([...waiting])}.` : "Everyone has voted."} The plan will show up at this same link.</p>
+        <button className="btn" onClick={() => setEditing(true)}>Change my vote</button>
+        {waiting.length > 0 && <button className="btn" onClick={() => { setD(empty); store.set(key, ""); setEditing(true); window.scrollTo({ top: 0 }); }}>Someone else is voting on this phone</button>}
         <button className="btn" onClick={() => void shareText(line)}>Text it to the family</button>
       </section>
     );
   }
-  const at = (HOUSES as readonly string[]).indexOf(d.house);
+  const at = homeOf(d.person);
   return (
     <form className="ballot" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-      <header><h1>Where to next?</h1><p>Vote by {longDate(r.deadline)}. One vote per house.</p>{r.note && <p className="note">{r.note}</p>}</header>
-      <fieldset><legend>Your house</legend>
-        <div className="houses">{HOUSES.map((h) => (
-          <label key={h} className="pick"><input type="radio" name="house" checked={d.house === h} onChange={() => change({ house: h })} /><span>{h}</span></label>
-        ))}</div>
+      <header><h1>Where to next?</h1><p>Vote by {longDate(r.deadline)}. One vote each.</p>{r.note && <p className="note">{r.note}</p>}</header>
+      <fieldset><legend>Who’s voting?</legend>
+        {PEOPLE.map((l, i) => (
+          <div key={HOUSES[i]} className="home"><h3 id={"h" + i}>{HOUSES[i]}</h3>
+            <div className="houses" role="group" aria-labelledby={"h" + i}>{l.map((h) => (
+              <label key={h} className="pick"><input type="radio" name="person" checked={d.person === h} onChange={() => change({ person: h })} /><span>{h}</span></label>
+            ))}</div></div>
+        ))}
       </fieldset>
       <fieldset><legend>Your favorite</legend>
         <div className="cards">{r.options.map((id) => { const x = outing(id); return (
@@ -144,7 +148,7 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
               <Art id={id} />
               <span className="card-text"><b>{x.name}</b>
                 {x.lead && <span>{x.lead}</span>}
-                {x.cost && <span className="facts">{[x.cost, x.io, at >= 0 && drives(id).length ? `${drives(id)[at]} min from ${d.house}` : "", x.kid].filter(Boolean).map((f) => <span key={f}>{f}</span>)}</span>}
+                {x.cost && <span className="facts">{[x.cost, x.io, at >= 0 && drives(id).length ? `${drives(id)[at]} min from ${HOUSES[at]}` : "", x.kid].filter(Boolean).map((f) => <span key={f}>{f}</span>)}</span>}
               </span></label>
             {x.url && <a href={x.url} target="_blank" rel="noreferrer">See their website</a>}
           </div>); })}</div>
@@ -157,8 +161,8 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
       <label className="field">Anything we should know? (optional)<textarea rows={2} maxLength={280} value={d.note} onChange={(e) => change({ note: e.currentTarget.value })} /></label>
       <div className="send">
         {error && <p className="err" role="alert">{error}</p>}
-        {clash ? <button type="button" className="btn primary" disabled={busy} onClick={() => void send(true)}>Replace {d.house}’s vote</button>
-          : <button className="btn primary" disabled={busy}>{busy ? "Sending…" : "Send our vote"}</button>}
+        {clash ? <button type="button" className="btn primary" disabled={busy} onClick={() => void send(true)}>Replace {d.person}’s vote</button>
+          : <button className="btn primary" disabled={busy}>{busy ? "Sending…" : "Send my vote"}</button>}
       </div>
     </form>
   );

@@ -6,12 +6,13 @@
  */
 var APP_URL = 'https://delamp.github.io/fam-time/';
 var ZONE = 'America/New_York';
-/*PRIVATE: house names and drive times go here, only in the Google script*/
+/*PRIVATE: names, house names and drive times go here, only in the Google script*/
 var HOUSES = [];
+var PEOPLE = [];
 var DRIVES = {};
 var TABS = {
   Rounds: ['id', 'created', 'status', 'deadline', 'options', 'dates', 'note', 'host', 'result'],
-  Votes: ['round', 'house', 'favorite', 'dates', 'note', 'device', 'updated']
+  Votes: ['round', 'person', 'favorite', 'dates', 'note', 'device', 'updated']
 };
 var SESSION_DAYS = 60;
 
@@ -74,8 +75,8 @@ function change_(b) {
       r = round_(b.roundId);
       if (r.status !== 'open') throw oops_('Voting has closed.', 'closed');
       var v = cleanVote_(r, b), device = text_(b.device, 60);
-      var old = votes_(r.id).filter(function (x) { return x.house === v.house; })[0];
-      if (old && old.device !== device && b.replace !== true) throw oops_(v.house + ' already voted from another phone.', 'already');
+      var old = votes_(r.id).filter(function (x) { return x.person === v.person; })[0];
+      if (old && old.device !== device && b.replace !== true) throw oops_(v.person + ' already voted from another phone.', 'already');
       saveVote_(r.id, v, device);
       return familyState_();
     case 'setup':
@@ -113,7 +114,7 @@ function change_(b) {
       if (r.status === 'posted') throw oops_('The result is already posted.');
       saveVote_(r.id, cleanVote_(r, b), 'admin');
       break;
-    case 'unvote': removeRows_('Votes', function (x) { return x.round === b.roundId && x.house === b.house; }); break;
+    case 'unvote': removeRows_('Votes', function (x) { return x.round === b.roundId && x.person === b.person; }); break;
     case 'post':
       r = round_(b.roundId);
       var option = text_(b.option, 120);
@@ -122,7 +123,7 @@ function change_(b) {
       if (!/^\d\d:\d\d$/.test(b.time || '')) throw oops_('Set the meeting time.');
       setRound_(r, { status: 'posted', result: JSON.stringify({
         option: option, date: b.date, time: b.time, dinner: text_(b.dinner, 90), note: text_(b.note, 400),
-        going: votes_(r.id).filter(function (x) { return x.dates.indexOf(b.date) >= 0; }).map(function (x) { return x.house; })
+        going: votes_(r.id).filter(function (x) { return x.dates.indexOf(b.date) >= 0; }).map(function (x) { return x.person; })
       }) });
       break;
     case 'newcode': props_().setProperty('code', random_(12)); break;
@@ -140,18 +141,18 @@ function change_(b) {
 function familyState_() {
   var all = rounds_(), r = all[0] || null;
   return {
-    houses: HOUSES, drives: DRIVES,
+    houses: HOUSES, people: PEOPLE, drives: DRIVES,
     round: r,
-    voted: r ? votes_(r.id).map(function (v) { return v.house; }) : [],
+    voted: r ? votes_(r.id).map(function (v) { return v.person; }) : [],
     past: all.slice(1).filter(function (x) { return x.status === 'posted' && x.result; }).map(function (x) { return x.result; })
   };
 }
 function adminState_() {
   var all = rounds_(), r = all[0] || null;
   return {
-    houses: HOUSES, drives: DRIVES,
+    houses: HOUSES, people: PEOPLE, drives: DRIVES,
     round: r,
-    votes: r ? votes_(r.id).map(function (v) { return { house: v.house, favorite: v.favorite, dates: v.dates, note: v.note, updatedAt: v.updatedAt }; }) : [],
+    votes: r ? votes_(r.id).map(function (v) { return { person: v.person, favorite: v.favorite, dates: v.dates, note: v.note, updatedAt: v.updatedAt }; }) : [],
     past: all.slice(1).filter(function (x) { return x.result; }).map(function (x) { return { id: x.id, result: x.result }; }),
     code: familyCode_()
   };
@@ -205,19 +206,19 @@ function setRound_(r, change) {
 }
 function votes_(id) {
   return rows_('Votes').filter(function (o) { return o.round === id; }).map(function (o) {
-    return { house: o.house, favorite: o.favorite, dates: JSON.parse(o.dates), note: o.note, device: o.device, updatedAt: Number(o.updated), row: o._row };
+    return { person: o.person, favorite: o.favorite, dates: JSON.parse(o.dates), note: o.note, device: o.device, updatedAt: Number(o.updated), row: o._row };
   });
 }
 function saveVote_(id, v, device) {
-  var old = votes_(id).filter(function (x) { return x.house === v.house; })[0];
-  var row = [id, v.house, v.favorite, JSON.stringify(v.dates), v.note, device, String(Date.now())];
+  var old = votes_(id).filter(function (x) { return x.person === v.person; })[0];
+  var row = [id, v.person, v.favorite, JSON.stringify(v.dates), v.note, device, String(Date.now())];
   if (old) put_(tab_('Votes'), old.row, 1, row); else append_('Votes', row);
 }
 function cleanVote_(r, b) {
   var favorite = text_(b.favorite, 120), dates = list_(b.dates);
-  if (HOUSES.indexOf(b.house) < 0) throw oops_('Pick your house.');
+  if (!PEOPLE.some(function (l) { return l.indexOf(b.person) >= 0; })) throw oops_('Pick your name.');
   if (r.options.indexOf(favorite) < 0) throw oops_('Pick a favorite.');
-  return { house: b.house, favorite: favorite, dates: r.dates.filter(function (d) { return dates.indexOf(d) >= 0; }), note: text_(b.note, 280) };
+  return { person: b.person, favorite: favorite, dates: r.dates.filter(function (d) { return dates.indexOf(d) >= 0; }), note: text_(b.note, 280) };
 }
 
 // ---------- Who's allowed ----------
