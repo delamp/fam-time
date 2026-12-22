@@ -1,0 +1,97 @@
+// House names and drive times stay out of this public code. The Google script sends them
+// only to someone with the family link or the admin passcode.
+export let HOUSES: string[] = [];
+let DRIVES: Record<string, number[]> = {};
+export function setHouses(houses: string[], drives: Record<string, number[]>) { HOUSES = houses; DRIVES = drives; }
+
+export type Outing = {
+  id: string;
+  name: string;
+  place: string;
+  lead: string;
+  url: string;
+  best: string;
+  io: string;
+  cost: string;
+  kid: string;
+  /** winter, spring, summer, fall: B best, G good, - not a fit */
+  seasons: string;
+  meet: string;
+  area: string;
+  group: "fam" | "two" | "custom";
+};
+
+const o = (
+  group: "fam" | "two", id: string, name: string, place: string, url: string, lead: string,
+  best: string, io: string, cost: string, kid: string, seasons: string,
+  meet: string, area: string,
+): Outing => ({ group, id, name, place, url, lead, best, io, cost, kid, seasons, meet, area });
+
+export const OUTINGS: Outing[] = [
+  o("fam", "farm", "Pettit Creek Farms", "337 Cassville Rd, Cartersville", "https://pettitcreekfarms.com", "Camels, zebras, kangaroos and a giraffe.", "Spring", "Outdoors", "About $32 for two", "Great with a toddler", "GBG-", "10:40", "Cartersville"),
+  o("fam", "lake", "Lake Allatoona", "Holiday Harbor Marina, Acworth", "https://www.holidayharbormarina.com/boat-rentals", "Half a day on a pontoon, all four houses on one boat.", "Late spring, early fall", "Outdoors", "About $95 a house", "Toddlers need a life jacket", "-BGB", "10:00", "Acworth"),
+  o("fam", "garden", "Smith-Gilbert Gardens", "2382 Pine Mountain Rd, Kennesaw", "https://www.smithgilbertgardens.com", "A house full of butterflies and 17 acres of garden.", "Early summer", "Outdoors", "About $26 for two", "Great with a toddler", "-GB-", "09:30", "Kennesaw"),
+  o("fam", "putting", "Painted Pickle", "279 Ottley Dr NE, Atlanta", "https://paintedpickle.com", "Mini golf, pickleball and a full kitchen.", "Summer", "Mostly indoors", "$20 for two, golf only", "Good with a toddler", "G-B-", "10:00", "Midtown"),
+  o("fam", "minigolf", "Outrageous Mini Golf", "3736 Atlanta Hwy, Hiram", "https://www.omgminigolf.com/", "Two black-light courses and an arcade.", "Fall", "Indoors", "About $22 to $38 for two", "Good with a toddler, but dark", "G--B", "11:00", "Dallas and Hiram"),
+  o("fam", "bowling", "Stars and Strikes", "2400 Hiram Acworth Hwy, Dallas", "https://starsandstrikes.com/locations/dallas-ga/", "Bowling, a big arcade and laser tag.", "Winter", "Indoors", "About $25 to $60 for two", "Good with a toddler", "B-GG", "10:00", "Dallas and Hiram"),
+  o("fam", "pottery", "Just Kiln’ Time", "27 Atlanta St SE, Marietta", "https://www.justkilntime.com/", "Paint a mug or a very small handprint.", "Fall", "Indoors", "About $40 to $80 for two", "Great with a toddler", "G--B", "15:30", "Marietta Square"),
+  o("fam", "painting", "Muse Paintbar", "925 Battery Ave SE, The Battery", "https://www.musepaintbar.com/", "One artist, one picture, very different results.", "Winter", "Indoors", "About $70 to $100 for two", "Better at 5 and up", "B--G", "14:15", "The Battery"),
+  o("fam", "trains", "Southern Museum", "2829 Cherokee St, Kennesaw", "https://www.southernmuseum.org/", "Real trains and a hands-on play area.", "Winter", "Indoors", "$20 for two", "Great with a toddler", "B-G-", "10:00", "Kennesaw"),
+  o("fam", "fossils", "Tellus Science Museum", "100 Tellus Dr, Cartersville", "https://tellusmuseum.org/visit/visitor-information/", "Dinosaurs overhead, fossils to dig, gems to pan.", "Summer", "Indoors", "$40 for two", "Great with a toddler", "G-B-", "10:00", "Cartersville"),
+  o("fam", "skydive", "iFLY", "2778 Cobb Pkwy SE, near The Battery", "https://www.iflyworld.com/", "A short lesson, then you’re floating.", "Any season", "Indoors", "About $150 to $210 for two", "Must be 3 to fly", "GGGG", "15:45", "The Battery"),
+  o("two", "cosm", "Cosm", "85 Centennial Olympic Park Dr NW", "https://www.cosm.com/atlanta", "A live game or film on an 87-foot dome.", "Fall and winter", "Indoors", "Varies by show", "Get a sitter", "BG-B", "18:30", "Downtown Atlanta"),
+  o("two", "racing", "F1 Arcade", "1115 Howell Mill Rd, West Midtown", "https://f1arcade.com/us/atlanta", "Full-motion racing simulators.", "Any season", "Indoors", "About $40 for two", "21 and up after 9:00 pm", "GGGG", "18:30", "West Midtown"),
+  o("two", "glass", "Decatur Glassblowing", "250 Freeman St, Decatur", "https://www.decaturglassblowing.com/", "Shape molten glass and keep what survives.", "Fall and winter", "Indoors", "From about $104 for two", "Get a sitter", "BG-B", "16:00", "Decatur"),
+  o("two", "jazz", "Friday Jazz at the High", "1280 Peachtree St NE, Midtown", "https://high.org", "Live jazz in the galleries, third Fridays.", "Any season", "Indoors", "$60 for two", "Get a sitter", "GGGG", "18:45", "Midtown"),
+  o("two", "cocktail", "Cocktails in the Garden", "1345 Piedmont Ave NE, Midtown", "https://atlantabg.org", "Thursday nights, live music, city lights.", "Late spring to early fall", "Outdoors", "Garden admission", "Get a sitter", "-GBG", "18:00", "Midtown"),
+  o("two", "bloom", "Gather & Bloom", "4873 N Main St, Acworth", "https://gatherandbloomacworth.com/", "Make an arrangement or pour a candle.", "Any season", "Indoors", "Varies by class", "Get a sitter", "GGGG", "19:00", "Acworth"),
+  o("two", "strand", "The Strand", "117 N Park Square, Marietta", "https://earlsmithstrand.org/", "Comedy, concerts and films in a 1935 theater.", "Any season", "Indoors", "About $90 and up for two", "Get a sitter", "GGGG", "19:00", "Marietta Square"),
+  o("two", "pasta", "Cook with a chef", "Marietta, at the chef’s kitchen", "https://www.classpop.com/atlanta/cooking-classes/couples", "Make fresh pasta, then sit down and eat it.", "Winter", "Indoors", "About $120 to $300 for two", "Get a sitter", "BG-G", "18:00", "Marietta Square"),
+];
+
+export const DINNERS: Record<string, string[]> = {
+  Cartersville: ["Jefferson’s", "The Mule House", "El Dorado", "Gondolier Pizza", "Appalachian Grill", "Table 20", "City Cellar and Loft"],
+  Acworth: ["Henry’s Louisiana Grill", "1885 Grill", "Mellow Mushroom", "Thai Basil & Sushi Zen", "AG Steakhouse", "Fish Thyme", "Doro’s"],
+  Kennesaw: ["Pisano’s", "1885 Grill", "Tacos Del Chavo", "Wasabi", "Elevation Chophouse", "Capers", "Soi 3"],
+  "Marietta Square": ["Marietta Square Market", "Gianni & Mac’s", "Marietta Diner", "Glover Park Kitchen", "Mac’s Chophouse", "Hamp & Harry’s", "Thaicoon & Sushi Bar"],
+  "Dallas and Hiram": ["Volcano Steak & Sushi", "Texas Roadhouse", "Mellow Mushroom", "La Cocina", "Sushi Kingdom", "The Olive Tree", "Rosa Negra"],
+  "The Battery": ["Antico Pizza", "Superica", "Fox Bros. Bar-B-Q", "Walk-On’s", "Yard House", "CRÚ", "Garden & Gun Club"],
+  "West Midtown": ["Rreal Tacos", "Flower Child", "Howell’s Kitchen", "Drawbar", "The Optimist", "Forza Storico", "Yalda"],
+  Midtown: ["Guru Revolving Sushi", "The Flying Biscuit", "Fire & Stone", "Zocalo", "South City Kitchen", "5Church", "STK"],
+  "Downtown Atlanta": ["Ted’s Montana Grill", "Johnny Rockets", "Margaritaville", "Ray’s in the City", "Morton’s"],
+  Decatur: ["Farm Burger", "Chai Pani", "My Parents’ Basement", "Kimball House", "No. 246", "The White Bull"],
+};
+
+/** Minutes from each house, in the same order as HOUSES. */
+export const drives = (id: string): number[] => DRIVES[id] ?? [];
+
+/** An option in a round is an outing id, or "custom:<name>". */
+export function outing(id: string): Outing {
+  const f = OUTINGS.find((x) => x.id === id);
+  if (f) return f;
+  const name = id.startsWith("custom:") ? id.slice(7) : id;
+  return { id, name, place: "", lead: "", url: "", best: "", io: "", cost: "", kid: "", seasons: "", meet: "11:00", area: "", group: "custom" };
+}
+
+export const seasonIndex = (iso: string) => {
+  const m = Number(iso.slice(5, 7));
+  return m === 12 || m <= 2 ? 0 : m <= 5 ? 1 : m <= 8 ? 2 : 3;
+};
+const D = (iso: string) => { const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d); };
+export const longDate = (iso: string) => D(iso).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+export const shortDate = (iso: string) => D(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+export const clock = (hhmm: string, minus = 0) => {
+  const [h, m] = hhmm.split(":").map(Number);
+  const t = (h * 60 + m - minus + 1440) % 1440;
+  const H = Math.floor(t / 60);
+  return `${H % 12 || 12}:${String(t % 60).padStart(2, "0")}\u00a0${H < 12 ? "am" : "pm"}`;
+};
+
+export type Vote = { house: string; favorite: string; dates: string[]; note: string; updatedAt: number };
+export type Result = { option: string; date: string; time: string; dinner: string; note: string; going: string[] };
+export type Round = {
+  id: string; note: string; host: string; status: "open" | "closed" | "posted";
+  deadline: string; options: string[]; dates: string[]; result: Result | null; createdAt: number;
+};
+export type FamilyState = { round: Round | null; voted: string[]; past: Result[] };
+export type AdminState = { round: Round | null; votes: Vote[]; past: { id: string; result: Result }[]; code: string };
