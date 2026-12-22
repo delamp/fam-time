@@ -64,10 +64,21 @@ function handle_(b) {
   }
   // One change at a time, so two people voting at once can't overwrite each other.
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(15000)) throw oops_('It’s busy right now. Try again.');
-  try { return change_(b); } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
+  if (!lock.tryLock(15000)) throw oops_('It’s busy right now. Try again.', 'busy');
+  try {
+    // If a reply got lost and the phone sent the same change again, don't do it twice.
+    var rid = text_(b.rid, 40), cache = CacheService.getScriptCache();
+    if (rid && cache.get('done-' + b.action + '-' + rid)) return again_(b);
+    var out = change_(b);
+    if (rid) cache.put('done-' + b.action + '-' + rid, '1', 900);
+    return out;
+  } finally { SpreadsheetApp.flush(); lock.releaseLock(); }
 }
 
+function again_(b) {
+  if (b.action === 'dates' || b.action === 'vote') { needCode_(b.code); return familyState_(); }
+  return b.action === 'setup' || b.action === 'passcode' ? withToken_() : adminState_();
+}
 function change_(b) {
   var r;
   switch (b.action) {

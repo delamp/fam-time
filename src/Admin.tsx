@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { DINNERS, HOUSES, OUTINGS, PEOPLE, clock, everyone, longDate, monthName, outing, seasonIndex, shortDate, type AdminState, type Answer, type Round } from "./data";
 import { Art } from "./Art";
-import { ApiError, ResultCard, Steps, api, names, resultText, shareText, store } from "./shared";
+import { ApiError, Loading, ResultCard, Steps, Sure, api, changeCount, names, resultText, say, shareText, store, useAct, useSaved } from "./shared";
 
 type Run = (body: Record<string, unknown>, done?: string) => Promise<boolean>;
+
+/** What the person sees while each thing is happening. */
+const DOING: Record<string, string> = {
+  setup: "Saving your passcode…", login: "Signing you in…", create: "Setting up the month…", setdate: "Starting the vote…", skip: "Skipping the month…",
+  close: "Closing…", reopen: "Opening it again…", backtodates: "Going back to dates…", delete: "Deleting…", enter: "Saving their answer…", unvote: "Removing their answer…",
+  post: "Posting the plan…", newcode: "Making a new link…", passcode: "Changing your passcode…",
+};
+/** These change the whole screen, so start back at the top. */
+const MOVES = ["create", "setdate", "skip", "reopen", "backtodates", "delete", "post"];
 
 export function AdminPage() {
   const [s, setS] = useState<AdminState | null>(null);
@@ -11,9 +20,8 @@ export function AdminPage() {
   const [key, setKey] = useState("");
   const [pass, setPass] = useState("");
   const [again, setAgain] = useState("");
-  const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { busy, act } = useAct();
 
   useEffect(() => {
     const k = new URLSearchParams(location.hash.slice(1)).get("setup") ?? "";
@@ -21,16 +29,26 @@ export function AdminPage() {
     if (!store.get("fam-token")) { setMode("login"); return; }
     api<AdminState>({ action: "admin" }).then((x) => { setS(x); setMode("in"); }).catch((e: ApiError) => { setMode("login"); if (e.code !== "signin") setError(e.message); });
   }, []);
-  const run: Run = useCallback(async (body, done = "") => {
-    setBusy(true); setError(""); setMsg("");
-    try { setS(await api<AdminState>(body)); setMode("in"); setMsg(done); return true; }
-    catch (e) { const x = e as ApiError; setError(x.message); if (x.code === "signin") setMode("login"); if (x.code === "used") { history.replaceState(null, "", "#admin"); setMode("login"); } return false; }
-    finally { setBusy(false); }
-  }, []);
+  const run: Run = async (body, done = "") => {
+    setError("");
+    return act(DOING[String(body.action)] ?? "Saving…", async () => {
+      try {
+        setS(await api<AdminState>(body)); setMode("in");
+        if (MOVES.includes(String(body.action))) window.scrollTo({ top: 0 });
+        return done;
+      } catch (e) {
+        const x = e as ApiError;
+        if (x.code === "signin") setMode("login");
+        if (x.code === "used") { history.replaceState(null, "", "#admin"); setMode("login"); }
+        if (mode !== "in") setError(x.message);
+        throw x;
+      }
+    });
+  };
   // Show the newest votes when you come back to the page.
   useEffect(() => {
     if (mode !== "in") return;
-    const f = () => { if (document.visibilityState === "visible") api<AdminState>({ action: "admin" }).then(setS).catch(() => {}); };
+    const f = () => { const before = changeCount(); if (document.visibilityState === "visible" && before % 2 === 0) api<AdminState>({ action: "admin" }).then((x) => { if (changeCount() === before) setS(x); }).catch(() => {}); };
     document.addEventListener("visibilitychange", f);
     const t = setInterval(f, 45000);
     return () => { document.removeEventListener("visibilitychange", f); clearInterval(t); };
@@ -45,7 +63,7 @@ export function AdminPage() {
     setPass(""); setAgain("");
   }
 
-  if (mode === "load") return <main className="page narrow"><h1>Manage Fam Time</h1><p role="status">Loading…</p></main>;
+  if (mode === "load") return <main className="page narrow"><h1>Manage Fam Time</h1><Loading text="Getting the latest answers…" /></main>;
   if (mode !== "in" || !s) return (
     <main className="page narrow"><h1>{mode === "setup" ? "Choose your passcode" : "Manage Fam Time"}</h1>
       <p>{mode === "setup" ? "Only people with this passcode can see votes and post plans. Use at least 6 characters." : "Enter your passcode. Forgot it? Open your Google Sheet and use the Fam Time menu to reset it."}</p>
@@ -53,14 +71,13 @@ export function AdminPage() {
         <label className="field">Passcode<input type="password" value={pass} onChange={(e) => setPass(e.currentTarget.value)} autoComplete={mode === "setup" ? "new-password" : "current-password"} /></label>
         {mode === "setup" && <label className="field">Type it again<input type="password" value={again} onChange={(e) => setAgain(e.currentTarget.value)} autoComplete="new-password" /></label>}
         {error && <p className="err" role="alert">{error}</p>}
-        <button className="btn primary" disabled={busy || !pass}>{mode === "setup" ? "Save passcode" : "Sign in"}</button>
+        <button className="btn primary" disabled={busy || !pass}>{busy ? <><i className="spin" />One moment…</> : mode === "setup" ? "Save passcode" : "Sign in"}</button>
       </form></main>
   );
   const link = `${location.origin}${location.pathname}#k=${s.code}`;
   const r = s.round;
   return (
-    <main className="page admin">
-      {(msg || error) && <p className={error ? "err toast" : "ok toast"} role="status">{error || msg}</p>}
+    <main className="page admin" inert={busy} aria-busy={busy}>
       {r && r.stage === "dates" ? <Finding key={r.id} r={r} answers={s.answers} run={run} busy={busy} link={link} />
         : r && r.stage === "vote" ? <Voting key={r.id} r={r} answers={s.answers} votes={s.votes} run={run} busy={busy} link={link} /> : (
         <>{r?.result && <><ResultCard r={r.result} /><div className="row"><button className="btn" onClick={() => void shareText(`${resultText(r.result!)} Details: ${link}`)}>Text the plan</button><Again r={r} run={run} label="Undo and vote again" /></div></>}
@@ -98,18 +115,18 @@ function Finding({ r, answers, run, busy, link }: { r: Round; answers: Answer[];
       <Notes l={answers} />
       {setting ? <SetDate r={r} run={run} busy={busy} date={top[0] ?? ""} tied={top.length > 1} />
         : <div className="row"><button className="btn primary" disabled={!answers.length} onClick={() => setSetting(true)}>Set the date</button>
-          <button className="btn" disabled={busy} onClick={() => void run({ action: "skip", roundId: r.id }, `Skipping ${m}.`)}>Skip {m}</button></div>}
+          <Sure label={`Skip ${m}`} ask={`The family will see that we’re skipping ${m}. You can undo it.`} yes={`Yes, skip ${m}`} onYes={() => void run({ action: "skip", roundId: r.id }, `Skipping ${m}.`)} /></div>}
       {!r.open && <div className="row"><Again r={r} run={run} label="Ask for dates again" /></div>}
-      <Enter key={answers.length} r={r} list={answers} run={run} busy={busy} />
+      <Enter r={r} list={answers} run={run} busy={busy} />
       <Remove r={r} run={run} busy={busy} />
     </>
   );
 }
 
 function SetDate({ r, run, busy, date, tied }: { r: Round; run: Run; busy: boolean; date: string; tied: boolean }) {
-  const [d, setD] = useState(date), [opts, setOpts] = useState<string[]>([]), [deadline, setDeadline] = useState(""), [note, setNote] = useState("");
+  const k = `fam-set-${r.id}`, [d, setD] = useState(date), [opts, setOpts] = useSaved<string[]>(k + "o", []), [deadline, setDeadline] = useSaved(k + "d", ""), [note, setNote] = useSaved(k + "n", "");
   return (
-    <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action: "setdate", roundId: r.id, date: d, options: opts, deadline, note }, "The date is set and the vote is live. Text the link to everyone.").then((ok) => { if (ok) window.scrollTo({ top: 0 }); }); }}>
+    <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action: "setdate", roundId: r.id, date: d, options: opts, deadline, note }, "The vote is live. Now text the link to everyone."); }}>
       <h2>Set the date and start the vote</h2>{tied && <p className="hint">Some dates are tied. You make the call.</p>}
       <label className="field">Date<select required value={d} onChange={(x) => setD(x.currentTarget.value)}><option value="">Choose one</option>{r.dates.map((x) => <option key={x} value={x}>{longDate(x)}</option>)}</select></label>
       <Pick opts={opts} setOpts={setOpts} date={d} />
@@ -140,7 +157,7 @@ function Voting({ r, answers, votes, run, busy, link }: { r: Round; answers: Ans
       {posting ? <Post r={r} run={run} busy={busy} option={top[0] ?? ""} offers={offers} tied={top.length > 1} />
         : <div className="row"><button className="btn primary" onClick={() => setPosting(true)} disabled={!votes.length}>Pick the winner</button>
           {r.open ? <button className="btn" disabled={busy} onClick={() => void run({ action: "close", roundId: r.id }, "Voting is closed.")}>Close voting</button> : <Again r={r} run={run} label="Open voting again" />}</div>}
-      <Enter key={votes.length} r={r} list={votes} run={run} busy={busy} />
+      <Enter r={r} list={votes} run={run} busy={busy} />
       <details><summary>Change the date</summary><p>This goes back to finding a date. Everyone’s dates stay, but the votes on what to do are cleared.</p><Again r={r} run={run} label="Go back to dates" action="backtodates" /></details>
       <Remove r={r} run={run} busy={busy} />
     </>
@@ -215,12 +232,12 @@ const months = () => { const n = new Date(); return Array.from({ length: 12 }, (
 function Create({ run, busy, first, last }: { run: Run; busy: boolean; first: boolean; last: string }) {
   const all = months();
   const [month, setMonth] = useState(all.find((x) => x > last && x > all[0]) ?? all[1]);
-  const [dates, setDates] = useState<string[]>(["", "", ""]);
-  const [deadline, setDeadline] = useState("");
-  const [note, setNote] = useState("");
+  const [dates, setDates] = useSaved<string[]>("fam-new-dates", ["", "", ""]);
+  const [deadline, setDeadline] = useSaved("fam-new-by", "");
+  const [note, setNote] = useSaved("fam-new-note", "");
   const real = [...new Set(dates.filter(Boolean))].sort();
   return (
-    <form className="create" onSubmit={(e) => { e.preventDefault(); void run({ action: "create", month, dates: real, deadline, note }, "It’s live. Text the link to everyone.").then((ok) => { if (ok) window.scrollTo({ top: 0 }); }); }}>
+    <form className="create" onSubmit={(e) => { e.preventDefault(); void run({ action: "create", month, dates: real, deadline, note }, "It’s live. Now text the link to everyone.").then((ok) => { if (ok) ["dates", "by", "note"].forEach((x) => store.set("fam-new-" + x, "")); }); }}>
       <header>{first ? <h1>Are we doing something?</h1> : <h2>Plan the next one</h2>}<p>Start with the date. You’ll choose the outings to vote on once you know what works.</p></header>
       <label className="field">Month<select value={month} onChange={(e) => setMonth(e.currentTarget.value)}>{all.map((x) => <option key={x} value={x}>{monthName(x)} {x.slice(0, 4)}</option>)}</select></label>
       <fieldset><legend>Possible dates</legend>
@@ -239,14 +256,14 @@ function Settings({ link, run, onOut }: { link: string; run: Run; onOut: () => v
   return (
     <details className="settings"><summary>Family link and passcode</summary>
       <label className="field">Family link<input readOnly value={link} onFocus={(e) => e.currentTarget.select()} /></label>
-      <div className="row"><button className="btn" onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true)).catch(() => {})}>{copied ? "Copied" : "Copy link"}</button>
-        <button className="btn" onClick={() => void run({ action: "newcode" }, "New link made. The old one no longer works.")}>Make a new link</button></div>
+      <div className="row"><button className="btn" onClick={() => void navigator.clipboard.writeText(link).then(() => { setCopied(true); say("ok", "Link copied."); setTimeout(() => setCopied(false), 3000); }).catch(() => say("err", "Couldn’t copy it. Press and hold the link above to copy."))}>{copied ? "Copied" : "Copy link"}</button>
+        <Sure label="Make a new link" ask="The link everyone has now will stop working, and you’ll need to text the new one." yes="Yes, make a new link" onYes={() => void run({ action: "newcode" }, "New link made. Text it to everyone.")} /></div>
       <p className="hint">Make a new link if this one gets shared with someone outside the family.</p>
       <form onSubmit={(e) => { e.preventDefault(); void run({ action: "passcode", old, pass: p }, "Passcode changed. Other phones are signed out.").then((ok) => { if (ok) { setOld(""); setP(""); } }); }}>
         <label className="field">Current passcode<input type="password" autoComplete="current-password" value={old} onChange={(e) => setOld(e.currentTarget.value)} /></label>
         <label className="field">New passcode<input type="password" autoComplete="new-password" value={p} onChange={(e) => setP(e.currentTarget.value)} /></label>
         <button className="btn" disabled={!old || !p}>Change passcode</button></form>
-      <button className="btn" onClick={() => void api({ action: "logout" }).catch(() => {}).then(() => { store.set("fam-token", ""); onOut(); })}>Sign out</button>
+      <button className="btn" onClick={() => { void api({ action: "logout" }).catch(() => {}); store.set("fam-token", ""); onOut(); }}>Sign out</button>
     </details>
   );
 }

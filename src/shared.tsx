@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { HOUSES, clock, drives, longDate, outing, setHouses, type Result } from "./data";
 import { Art } from "./Art";
 
@@ -5,16 +6,87 @@ import { Art } from "./Art";
 export const API = document.querySelector<HTMLMetaElement>("meta[name=fam-api]")?.content ?? "";
 
 export class ApiError extends Error { constructor(message: string, public code: string, public status: number) { super(message); } }
-export async function api<T>(body: Record<string, unknown>): Promise<T> {
-  let r: Response;
+
+const READS = ["state", "admin", "login"];
+// A change keeps the same id until we hear back, so sending it twice can only ever count once.
+const ids = new Map<string, string>();
+let changes = 0;
+/** Goes up when a change starts and when it ends, so an older refresh can't overwrite newer answers. */
+export const changeCount = () => changes;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, "0")).join("");
+
+type Reply<T> = { ok: boolean; data: T & { token?: string; houses?: string[]; people?: string[][]; drives?: Record<string, number[]> }; error?: string; code?: string };
+async function once<T>(body: string, ms: number): Promise<Reply<T>> {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms);
   // Plain text on purpose: Google's script service can't answer the extra check browsers send for JSON.
-  try { r = await fetch(API, { method: "POST", redirect: "follow", headers: { "content-type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...body, t: store.get("fam-token") }) }); }
-  catch { throw new ApiError("Can’t reach the family sheet. Check your connection and try again.", "offline", 0); }
-  const j = (await r.json().catch(() => ({ ok: false }))) as { ok: boolean; data: T & { token?: string; houses?: string[]; people?: string[][]; drives?: Record<string, number[]> }; error?: string; code?: string };
-  if (!j.ok) { if (j.code === "signin") store.set("fam-token", ""); throw new ApiError(j.error ?? "Something went wrong. Try again.", j.code ?? "", r.status); }
-  if (j.data.token) store.set("fam-token", j.data.token);
-  if (j.data.houses) setHouses(j.data.houses, j.data.people ?? [], j.data.drives ?? {});
-  return j.data;
+  try { return (await (await fetch(API, { method: "POST", redirect: "follow", signal: stop.signal, headers: { "content-type": "text/plain;charset=utf-8" }, body })).json()) as Reply<T>; }
+  finally { clearTimeout(t); }
+}
+export async function api<T>(body: Record<string, unknown>): Promise<T> {
+  const change = !READS.includes(String(body.action)), key = JSON.stringify(body);
+  if (change) { if (!ids.has(key)) ids.set(key, newId()); changes++; }
+  try {
+    const text = JSON.stringify({ ...body, rid: ids.get(key), t: store.get("fam-token") });
+    let j: Reply<T> | null = null;
+    // Try again quietly if the connection drops, the reply gets lost, or two people save at the same moment.
+    for (let n = 0; n < 3; n++) {
+      if (n) await wait(1200 * n);
+      j = await once<T>(text, n ? 12000 : 15000).catch(() => null);
+      if (j && j.code !== "busy") break;
+      if (!j && (n === 1 || !navigator.onLine)) break;
+    }
+    if (!j) throw new ApiError(navigator.onLine ? "That didn’t go through. Your connection may be slow. Tap again when you’re ready." : "You’re offline. Tap again once you’re connected.", "offline", 0);
+    if (j.code !== "busy") ids.delete(key);
+    if (!j.ok) { if (j.code === "signin") store.set("fam-token", ""); throw new ApiError(j.error ?? "Something went wrong. Try again.", j.code ?? "", 200); }
+    if (j.data.token) store.set("fam-token", j.data.token);
+    if (j.data.houses) setHouses(j.data.houses, j.data.people ?? [], j.data.drives ?? {});
+    return j.data;
+  } finally { if (change) changes++; }
+}
+
+// ---- What the app is doing right now, always in view at the top of the screen
+type Note = { kind: "work" | "ok" | "err"; text: string } | null;
+let show: (n: Note) => void = () => {};
+let hide = 0;
+export function say(kind: "work" | "ok" | "err", text: string) {
+  clearTimeout(hide); show({ kind, text });
+  if (kind === "ok") hide = window.setTimeout(() => show(null), 4500);
+}
+export const hush = () => { clearTimeout(hide); show(null); };
+export function Status() {
+  const [n, setN] = useState<Note>(null);
+  useEffect(() => { show = setN; return () => { show = () => {}; }; }, []);
+  return <div className="status" role="status" aria-live="polite">{n && <p className={n.kind}>{n.kind === "work" ? <i className="spin" /> : <i aria-hidden="true">{n.kind === "ok" ? "✓" : "!"}</i>}<span>{n.text}</span>{n.kind === "err" && <button type="button" onClick={hush} aria-label="Dismiss">✕</button>}</p>}</div>;
+}
+/** Runs one thing at a time. Extra taps while it's working are ignored, and the person always sees what's happening. */
+export function useAct() {
+  const on = useRef(false), [busy, setBusy] = useState(false);
+  async function act(doing: string, job: () => Promise<string | void>): Promise<boolean> {
+    if (on.current) return false;
+    on.current = true; setBusy(true); say("work", doing);
+    const slow = setTimeout(() => say("work", "Still working on it. No need to tap again."), 6000);
+    try { const done = await job(); clearTimeout(slow); if (done) say("ok", done); else hush(); return true; }
+    catch (e) { clearTimeout(slow); say("err", (e as Error).message); return false; }
+    finally { clearTimeout(slow); on.current = false; setBusy(false); }
+  }
+  return { busy, act };
+}
+export function Loading({ text }: { text: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 5000); return () => clearTimeout(t); }, []);
+  return <p className="loading" role="status"><i className="spin" />{slow ? "Still loading. Your connection may be slow." : text}</p>;
+}
+/** A button that asks once more before doing something people will notice. */
+export function Sure({ label, ask, yes, onYes }: { label: string; ask: string; yes: string; onYes: () => void }) {
+  const [on, setOn] = useState(false);
+  if (!on) return <button type="button" className="btn" onClick={() => setOn(true)}>{label}</button>;
+  return <div className="panel sure"><p>{ask}</p><div className="row"><button type="button" className="btn primary" onClick={() => { setOn(false); onYes(); }}>{yes}</button><button type="button" className="btn" onClick={() => setOn(false)}>Cancel</button></div></div>;
+}
+/** Like useState, but a half-filled form survives a phone call or a closed app. */
+export function useSaved<T>(key: string, first: T) {
+  const [v, setV] = useState<T>(() => { try { return (JSON.parse(store.get(key) || "null") as T | null) ?? first; } catch { return first; } });
+  return [v, (x: T) => { setV(x); store.set(key, JSON.stringify(x)); }] as const;
 }
 export const store = {
   get: (k: string) => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } },
@@ -23,7 +95,7 @@ export const store = {
 /** Opens the phone's share sheet, or a text message where there isn't one. */
 export async function shareText(text: string) {
   if (navigator.share) {
-    try { await navigator.share({ text }); return; } catch (e) { if ((e as Error).name === "AbortError") return; }
+    try { await navigator.share({ text }); return; } catch (e) { if (["AbortError", "InvalidStateError"].includes((e as Error).name)) return; }
   }
   window.location.href = `sms:?&body=${encodeURIComponent(text)}`;
 }
@@ -60,7 +132,7 @@ export function ResultCard({ r }: { r: Result }) {
           <><h2>Leave home by</h2>
             <dl className="leave">{HOUSES.map((h, i) => <div key={h}><dt>{h}</dt><dd>{clock(r.time, drives(r.option)[i])}</dd></div>)}</dl></>
         )}
-        <a className="btn primary" href={calendarUrl(r)} target="_blank" rel="noreferrer">Add to calendar</a>
+        <a className="btn primary" href={calendarUrl(r)} target="_blank" rel="noreferrer" onClick={() => say("ok", "Opening your calendar…")}>Add to calendar</a>
       </div>
     </article>
   );

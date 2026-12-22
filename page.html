@@ -22,12 +22,12 @@
 if (/iphone|ipad|ipod/i.test(navigator.userAgent)) document.querySelector('link[rel=manifest]').href = 'manifest-ios.webmanifest';
 </script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&family=Instrument+Sans:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&family=Instrument+Sans:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
 <style>/*CSS*/</style>
 </head>
 <body>
 <!-- Built from src/ with "npm run build". Edit the files in src/, not this one. No keys or votes are stored here. -->
-<div id="app"><main class="page narrow"><h1>Cook Fam Time</h1><p>Loading…</p></main></div>
+<div id="app"><main class="page narrow"><h1>Cook Fam Time</h1><p class="loading"><i class="spin"></i>Loading…</p></main></div>
 <script>/*JS*/</script>
 </body>
 </html>
