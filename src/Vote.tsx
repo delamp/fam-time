@@ -1,11 +1,12 @@
-import { Install } from "./Install";
+import { Calendar } from "./Cal";
+import { Install, Welcome, canInstall } from "./Install";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HOUSES, PEOPLE, drives, everyone, homeOf, longDate, monthName, outing, shortDate, type FamilyState, type Round } from "./data";
+import { HOUSES, drives, everyone, homeOf, longDate, monthName, outing, shortDate, type FamilyState, type Round } from "./data";
 import { Art } from "./Art";
-import { ApiError, Loading, ResultCard, Steps, api, changeCount, hush, names, shareText, store, useAct } from "./shared";
+import { ApiError, Loading, ResultCard, Steps, api, changeCount, hush, names, shareText, standalone, store, useAct } from "./shared";
 
-type Draft = { person: string; favorite: string; canBook: boolean; dates: string[]; out: boolean; note: string; sent?: boolean; at?: string };
-const empty: Draft = { person: "", favorite: "", canBook: false, dates: [], out: false, note: "" };
+type Draft = { favorite: string; canBook: boolean; dates: string[]; out: boolean; note: string };
+const empty: Draft = { favorite: "", canBook: false, dates: [], out: false, note: "" };
 
 export function VotePage({ code: linkCode }: { code?: string }) {
   const [code, setCode] = useState("");
@@ -14,12 +15,15 @@ export function VotePage({ code: linkCode }: { code?: string }) {
   const [error, setError] = useState("");
   const [needCode, setNeedCode] = useState(false);
 
+  const [view, setView] = useState<"next" | "cal">("next");
+  const [welcome, setWelcome] = useState(() => canInstall() && !store.get("fam-welcome"));
+  const leave = useRef<(() => Promise<boolean>) | null>(null);
   const { busy, act } = useAct();
   const load = useCallback(async (c: string) => {
     const before = changeCount();
     setError("");
     try {
-      const s = await api<FamilyState>({ action: "state", code: c });
+      const s = await api<FamilyState>({ action: "state", code: c, app: standalone() });
       if (changeCount() !== before) return;
       store.set("fam-code", c); setCode(c); setState(s); setError(""); setNeedCode(false);
     } catch (e) {
@@ -42,9 +46,9 @@ export function VotePage({ code: linkCode }: { code?: string }) {
   if (needCode) return (
     <main className="page narrow">
       <h1>Cook Fam Time</h1>
-      <p>Open the link from the family text, or type the family code from it.</p>
-      <form onSubmit={(e) => { e.preventDefault(); void act("Checking the code…", () => load(typed.trim().toLowerCase())); }}>
-        <label className="field">Family code<input value={typed} onChange={(e) => setTyped(e.currentTarget.value)} autoCapitalize="none" autoCorrect="off" autoComplete="off" /></label>
+      <p>Everyone has their own link. Open the one that was texted to you, or open Fam Time from your home screen.</p>
+      <form onSubmit={(e) => { e.preventDefault(); void act("Checking the code…", () => load(typed.trim().toLowerCase().replace(/^.*#/, ""))); }}>
+        <label className="field">Or type the last part of your link<input placeholder="name-xxxxxxxx" value={typed} onChange={(e) => setTyped(e.currentTarget.value)} autoCapitalize="none" autoCorrect="off" autoComplete="off" /></label>
         {error && typed && <p className="err" role="alert">{error}</p>}
         <button className="btn primary" disabled={busy || !typed.trim()}>{busy ? "Checking…" : "Continue"}</button>
       </form>
@@ -56,26 +60,32 @@ export function VotePage({ code: linkCode }: { code?: string }) {
       {error ? <><p className="err" role="alert">{error}</p><button className="btn primary" onClick={() => void load((linkCode || store.get("fam-code")).trim().toLowerCase())}>Try again</button></> : <Loading text="Getting the latest…" />}
     </main>
   );
+  if (welcome) return <Welcome me={state.me} onDone={() => { setWelcome(false); scrollTo(0, 0); }} />;
+  const show = async (v: "next" | "cal") => { if (v === view || (leave.current && !(await leave.current()))) return; setView(v); scrollTo(0, 0); };
+  const Tabs = <nav className="tabs">{([["next", "What’s next"], ["cal", "Our calendar"]] as const).map(([v, t]) => <button key={v} type="button" aria-current={view === v ? "page" : undefined} onClick={() => void show(v)}>{t}</button>)}</nav>;
+  if (view === "cal") return <main className="page">{Tabs}<Calendar state={state} code={code} onState={setState} leave={leave} /></main>;
   return (
     <main className="page">
-      <Current state={state} code={code} onState={setState} />
+      {Tabs}
+      <Current state={state} code={code} onState={setState} onCal={() => void show("cal")} />
       {state.past.length > 0 && (
         <section className="past"><h2>Where we’ve been</h2>
           <ul>{state.past.map((r) => <li key={r.date + r.option}><Art id={r.option} /><span><b>{outing(r.option).name}</b>{shortDate(r.date)}</span></li>)}</ul>
         </section>
       )}
       <Install />
+      <p className="hint">You’re signed in as {state.me}. Not {state.me}? Open your own link instead.</p>
       {store.get("fam-token") && <a className="btn" href="#admin">Manage votes</a>}
     </main>
   );
 }
 
-function Current({ state, code, onState }: { state: FamilyState; code: string; onState: (s: FamilyState) => void }) {
+function Current({ state, code, onState, onCal }: { state: FamilyState; code: string; onState: (s: FamilyState) => void; onCal: () => void }) {
   const r = state.round;
-  if (!r) return <section className="quiet"><h1>Nothing to answer yet</h1><p>You’ll get a text when it’s time to find a date.</p></section>;
+  if (!r) return <section className="quiet"><h1>Hi, {state.me}. Nothing to answer yet.</h1><p>You’ll get a text when it’s time to pick a date. Until then, mark the days you’re free.</p><button className="btn primary" onClick={onCal}>Mark my free days</button></section>;
   if (r.stage === "posted" && r.result) return <ResultCard r={r.result} />;
   const m = monthName(r.month);
-  if (r.stage === "skipped") return <section className="quiet"><h1>We’re skipping {m}</h1><p>You’ll get a text when it’s time to find the next date.</p></section>;
+  if (r.stage === "skipped") return <section className="quiet"><h1>We’re skipping {m}</h1><p>You’ll get a text when it’s time to find the next date.</p><button className="btn" onClick={onCal}>Mark my free days</button></section>;
   if (!r.open) return (
     <section className="quiet"><Steps at={r.stage === "dates" ? 0 : 1} /><h1>{r.stage === "dates" ? "We’re settling on a date" : "Voting has closed"}</h1>
       <p>{state.voted.length} of {everyone().length} people answered. {r.stage === "dates" ? "The vote opens here once the date is set." : `The plan for ${longDate(r.date)} will show up here.`}</p></section>
@@ -85,48 +95,34 @@ function Current({ state, code, onState }: { state: FamilyState; code: string; o
 
 function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; code: string; onState: (s: FamilyState) => void }) {
   const finding = r.stage === "dates", m = monthName(r.month);
-  const key = `fam-${r.stage}-${r.id}`;
-  const [d, setD] = useState<Draft>(empty);
-  const [editing, setEditing] = useState(true);
+  const me = state.me, mine = state.mine, key = `fam-${r.stage}-${r.id}-${me}`;
+  // Days they already marked free on the calendar start out ticked.
+  const marked = finding ? r.dates.filter((x) => state.free.some((f) => f.person === me && x.startsWith(f.month) && f.days.includes(Number(x.slice(8))))) : [];
+  const from = (): Draft => (mine ? { favorite: mine.favorite, canBook: mine.canBook, dates: mine.dates, out: finding && !mine.dates.length, note: mine.note } : { ...empty, dates: marked });
+  const kept = () => { try { return JSON.parse(store.get(key) || "null") as Draft | null; } catch { return null; } };
+  const [d, setD] = useState<Draft>(() => kept() ?? from());
+  const [editing, setEditing] = useState(() => !mine || !!kept());
   const { busy, act } = useAct();
   const [error, setError] = useState("");
   const [failed, setFailed] = useState(false);
-  const [clash, setClash] = useState(false);
   const top = useRef<HTMLHeadingElement>(null);
+  const change = (p: Partial<Draft>) => { const x = { ...d, ...p }; setD(x); store.set(key, JSON.stringify(x)); setError(""); setFailed(false); };
 
-  useEffect(() => {
-    try {
-      const s = JSON.parse(store.get(key) || "null") as Draft | null;
-      if (s) { setD(s); setEditing(!(s.sent && state.voted.includes(s.person))); }
-      else { const h = store.get("fam-person"); if (everyone().includes(h)) setD({ ...empty, person: h }); }
-    } catch { /* start fresh */ }
-    // Only when a new vote opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  const change = (p: Partial<Draft>) => { const x = { ...d, ...p, sent: false }; setD(x); store.set(key, JSON.stringify(x)); setError(""); setClash(false); setFailed(false); };
-
-  async function send(replace = false) {
-    const stop = (id: string, m: string) => { setError(m); document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
-    if (!d.person) return stop("who", "Pick your name first.");
+  async function send() {
+    const stop = (id: string, t: string) => { setError(t); document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
     if (finding && !d.dates.length && !d.out) return stop("when", `Tap the dates that work, or tap “I can’t make ${m}.”`);
     if (!finding && !d.favorite) return stop("what", "Pick a favorite outing.");
     setError(""); setFailed(false);
-    let device = store.get("fam-device");
-    if (!device) { device = crypto.randomUUID(); store.set("fam-device", device); }
-    await act(`Sending ${d.person}’s answer…`, async () => {
+    await act("Sending your answer…", async () => {
       try {
-        const s = await api<FamilyState>({ action: r.stage, code, roundId: r.id, device, replace, person: d.person, favorite: d.favorite, canBook: d.canBook, dates: d.dates, note: d.note });
-        const done = { ...d, sent: true, at: new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) };
-        store.set(key, JSON.stringify(done)); store.set("fam-person", d.person);
-        setD(done); setEditing(false); setClash(false); onState(s);
+        const s = await api<FamilyState>({ action: r.stage, code, roundId: r.id, favorite: d.favorite, canBook: d.canBook, dates: d.dates, note: d.note });
+        store.set(key, ""); setEditing(false); onState(s);
         window.scrollTo({ top: 0 }); setTimeout(() => top.current?.focus(), 0);
         return "Saved. You’re all set.";
       } catch (e) {
         const x = e as ApiError;
-        if (x.code === "already") { setClash(true); setError(`${d.person} already answered on another phone. If that’s not you, pick your own name.`); return; }
         if (x.code === "closed") { onState(await api<FamilyState>({ action: "state", code }).catch(() => state)); throw x; }
-        const m = x.code === "offline" ? `${navigator.onLine ? "That didn’t go through." : "You’re offline."} Your answers are still here.` : x.message;
-        setFailed(true); setError(m); hush();
+        setFailed(true); setError(x.code === "offline" ? `${navigator.onLine ? "That didn’t go through." : "You’re offline."} Your answers are still here.` : x.message); hush();
       }
     });
   }
@@ -134,32 +130,23 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
   const waiting = everyone().filter((h) => !state.voted.includes(h));
   if (!editing) {
     const days = d.dates.length ? names(d.dates.map(shortDate)) : `Can’t make ${m}`;
-    const line = finding ? (d.dates.length ? `${d.person} can make ${days}.` : `${d.person} can’t make ${m}.`) : `${d.person} voted for ${outing(d.favorite).name}.${d.canBook ? " I can book it." : ""}`;
+    const line = finding ? (d.dates.length ? `${me} can make ${days}.` : `${me} can’t make ${m}.`) : `${me} voted for ${outing(d.favorite).name}.${d.canBook ? " I can book it." : ""}`;
     return (
       <section className="done">
         <Steps at={finding ? 0 : 1} />
-        <h1 ref={top} tabIndex={-1}><i className="tick" aria-hidden="true">✓</i>Got it, {d.person}</h1>
+        <h1 ref={top} tabIndex={-1}><i className="tick" aria-hidden="true">✓</i>Got it, {me}</h1>
         {finding ? <p className="when-mine"><b>{days}</b></p> : <div className="mine"><Art id={d.favorite} /><div><b>{outing(d.favorite).name}</b><span>{d.canBook ? "You offered to book it" : longDate(r.date)}</span></div></div>}
-        {d.at && <p className="hint">Saved at {d.at}. You don’t need to send it again.</p>}
-        <p>{waiting.length ? `Still waiting on ${names([...waiting])}.` : "Everyone has answered."} {finding ? "Once we have a date, you’ll vote on what to do at this same link." : "The plan will show up at this same link."}</p>
+        {mine && <p className="hint">Saved {new Date(mine.at).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}. You don’t need to send it again.</p>}
+        <p>{waiting.length ? `Still waiting on ${names([...waiting])}.` : "Everyone has answered."} {finding ? "Once we have a date, you’ll vote on what to do right here." : "The plan will show up right here."}</p>
         <button className="btn" onClick={() => setEditing(true)}>Change my answer</button>
-        {waiting.length > 0 && <button className="btn" onClick={() => { setD(empty); store.set(key, ""); setEditing(true); window.scrollTo({ top: 0 }); }}>Someone else is answering on this phone</button>}
         <button className="btn" onClick={() => void shareText(line)}>Text it to the family</button>
       </section>
     );
   }
-  const at = homeOf(d.person);
+  const at = homeOf(me);
   return (
     <form className="ballot" inert={busy} aria-busy={busy} onSubmit={(e) => { e.preventDefault(); void send(); }}>
-      <header><Steps at={finding ? 0 : 1} /><h1>{finding ? `Are we on for ${m}?` : "What should we do?"}</h1><p>{finding ? `Answer by ${longDate(r.deadline)}. Once we have a date, we’ll vote on what to do.` : `We’re on for ${longDate(r.date)}. Vote by ${longDate(r.deadline)}. One vote each.`}</p>{r.note && <p className="note">{r.note}</p>}</header>
-      <fieldset id="who"><legend>Who’s answering?</legend>
-        {PEOPLE.map((l, i) => (
-          <div key={HOUSES[i]} className="home"><h3 id={"h" + i}>{HOUSES[i]}</h3>
-            <div className="houses" role="group" aria-labelledby={"h" + i}>{l.map((h) => (
-              <label key={h} className="pick"><input type="radio" name="person" checked={d.person === h} onChange={() => change({ person: h })} /><span>{h}</span></label>
-            ))}</div></div>
-        ))}
-      </fieldset>
+      <header><Steps at={finding ? 0 : 1} /><h1>{finding ? `${me}, are we on for ${m}?` : `${me}, what should we do?`}</h1><p>{finding ? `Answer by ${longDate(r.deadline)}. Once we have a date, we’ll vote on what to do.` : `We’re on for ${longDate(r.date)}. Vote by ${longDate(r.deadline)}. One vote each.`}</p>{r.note && <p className="note">{r.note}</p>}</header>
       {!finding && <fieldset id="what"><legend>Your favorite</legend>
         <div className="cards">{r.options.map((id) => { const x = outing(id); return (
           <div key={id} className={"card" + (d.favorite === id ? " on" : "")}>
@@ -172,7 +159,7 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
             {x.url && <a href={x.url} target="_blank" rel="noreferrer">See their website</a>}
           </div>); })}</div>
       </fieldset>}
-      {finding && <fieldset id="when"><legend>Dates that work</legend><p className="hint">Tap every one you could make.</p>
+      {finding && <fieldset id="when"><legend>Dates that work</legend><p className="hint">{marked.length > 0 && !mine ? "We ticked the days you marked free. Change anything you need to." : "Tap every one you could make."}</p>
         <div className="dates">{r.dates.map((x) => (
           <label key={x} className="pick"><input type="checkbox" checked={d.dates.includes(x)} onChange={(e) => change({ out: false, dates: e.currentTarget.checked ? [...d.dates, x].sort() : d.dates.filter((y) => y !== x) })} /><span>{longDate(x)}</span></label>
         ))}
@@ -182,8 +169,7 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
       <label className="field">Anything we should know? (optional)<textarea rows={2} maxLength={280} value={d.note} onChange={(e) => change({ note: e.currentTarget.value })} /></label>
       <div className="send">
         {error && <p className="err" role="alert">{error}</p>}
-        {clash ? <button type="button" className="btn primary" disabled={busy} onClick={() => void send(true)}>{busy ? <><i className="spin" />Sending…</> : <>Yes, replace {d.person}’s answer</>}</button>
-          : <button className="btn primary" disabled={busy}>{busy ? <><i className="spin" />Sending…</> : failed ? "Try again" : (finding ? "Send my dates" : "Send my vote")}</button>}
+        <button className="btn primary" disabled={busy}>{busy ? <><i className="spin" />Sending…</> : failed ? "Try again" : (finding ? "Send my dates" : "Send my vote")}</button>
       </div>
     </form>
   );

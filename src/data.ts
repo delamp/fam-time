@@ -94,12 +94,29 @@ export const clock = (hhmm: string, minus = 0) => {
 export const monthName = (m: string) => D(m + "-01").toLocaleDateString("en-US", { month: "long" });
 
 /** One person's answer: dates while we find the date, a favorite once we're voting. */
-export type Answer = { person: string; favorite: string; canBook: boolean; dates: string[]; note: string };
+export type Answer = { person: string; favorite: string; canBook: boolean; dates: string[]; note: string; at: number };
+/** The days one person marked free in one month. */
+export type Free = { person: string; month: string; days: number[] };
+export type PersonLink = { person: string; code: string; at: number; app: boolean };
 export type Result = { option: string; date: string; time: string; dinner: string; note: string; booker: string; treat: string };
 /** Each month goes from "dates" to "vote" to "posted", or gets skipped. */
 export type Round = {
   id: string; month: string; stage: "dates" | "vote" | "posted" | "skipped"; open: boolean; note: string;
   deadline: string; dates: string[]; date: string; options: string[]; result: Result | null; createdAt: number;
 };
-export type FamilyState = { round: Round | null; voted: string[]; past: Result[] };
-export type AdminState = { round: Round | null; answers: Answer[]; votes: Answer[]; past: Result[]; code: string };
+export type FamilyState = { me: string; round: Round | null; voted: string[]; mine: Answer | null; past: Result[]; free: Free[] };
+export type AdminState = { round: Round | null; answers: Answer[]; votes: Answer[]; past: Result[]; free: Free[]; links: PersonLink[] };
+
+export const iso = (month: string, day: number) => `${month}-${String(day).padStart(2, "0")}`;
+export const thisMonth = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; };
+export const nextMonths = (count: number) => { const n = new Date(); return Array.from({ length: count }, (_, i) => { const d = new Date(n.getFullYear(), n.getMonth() + i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }); };
+export const today = () => iso(thisMonth(), new Date().getDate());
+/** Who's free each day of a month, best days first; weekends win a tie. */
+export function bestDays(free: Free[], month: string) {
+  const by: Record<number, string[]> = {};
+  for (const f of free) if (f.month === month) for (const d of f.days) (by[d] ??= []).push(f.person);
+  const weekend = (d: number) => { const w = D(iso(month, d)).getDay(); return w === 6 ? 2 : w === 0 ? 1 : 0; };
+  return Object.entries(by).map(([d, people]) => ({ day: Number(d), date: iso(month, Number(d)), people }))
+    .filter((x) => x.date >= today()).sort((a, b) => b.people.length - a.people.length || weekend(b.day) - weekend(a.day) || a.day - b.day);
+}
+export const weekday = (date: string) => D(date).getDay();

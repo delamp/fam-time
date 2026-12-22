@@ -13,7 +13,8 @@ var DRIVES = {};
 var TABS = {
   Rounds: ['id', 'created', 'month', 'stage', 'closed', 'deadline', 'dates', 'date', 'options', 'note', 'result'],
   Dates: ['round', 'person', 'dates', 'note', 'device', 'updated'],
-  Votes: ['round', 'person', 'favorite', 'canbook', 'note', 'device', 'updated']
+  Votes: ['round', 'person', 'favorite', 'canbook', 'note', 'device', 'updated'],
+  Free: ['person', 'month', 'days', 'updated']
 };
 var SESSION_DAYS = 60;
 
@@ -21,15 +22,17 @@ var SESSION_DAYS = 60;
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Fam Time')
     .addItem('Set up or reset my passcode', 'showSetupLink')
-    .addItem('Show the family link', 'showFamilyLink').addToUi();
+    .addItem('Show everyone’s links', 'showLinks').addToUi();
 }
 function showSetupLink() {
   var key = random_(24);
   props_().setProperty('setup', JSON.stringify({ hash: sha_(key), until: Date.now() + 3600000 }));
   dialog_('Your private setup link', APP_URL + '#setup=' + key, 'Only for you. It works once and expires in an hour.');
 }
-function showFamilyLink() {
-  dialog_('Family link', APP_URL + '#k=' + familyCode_(), 'Text this to the family.');
+function showLinks() {
+  var c = codes_();
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput('<div style="font:16px Arial"><p>Each link knows who it belongs to, so send each person only their own.</p>' +
+    Object.keys(c).map(function (p) { return '<p><b>' + p + '</b><br><input readonly style="width:100%;font-size:14px" onfocus="this.select()" value="' + APP_URL + '#' + c[p] + '"></p>'; }).join('') + '</div>').setWidth(460).setHeight(480), 'Everyone’s links');
 }
 function dialog_(title, link, note) {
   SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(
@@ -56,9 +59,9 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 function handle_(b) {
-  if (b.action === 'state') { needCode_(b.code); return familyState_(); }
+  if (b.action === 'state') { var p = who_(b.code); seen_(p, b.app === true); return familyState_(p); }
   if (b.action === 'login') { return login_(b.pass); }
-  if (b.action !== 'dates' && b.action !== 'vote' && b.action !== 'setup') {
+  if (b.action !== 'dates' && b.action !== 'vote' && b.action !== 'free' && b.action !== 'setup') {
     needAdmin_(b.t);
     if (b.action === 'admin') return adminState_();
   }
@@ -76,7 +79,7 @@ function handle_(b) {
 }
 
 function again_(b) {
-  if (b.action === 'dates' || b.action === 'vote') { needCode_(b.code); return familyState_(); }
+  if (b.action === 'dates' || b.action === 'vote' || b.action === 'free') return familyState_(who_(b.code));
   return b.action === 'setup' || b.action === 'passcode' ? withToken_() : adminState_();
 }
 function change_(b) {
@@ -85,14 +88,21 @@ function change_(b) {
     // Each month goes: find the date, vote on the outing, get it booked.
     case 'dates':
     case 'vote':
-      needCode_(b.code);
+      var me = who_(b.code);
       r = round_(b.roundId);
       if (r.stage !== b.action || !r.open) throw oops_(b.action === 'dates' ? 'We’re done picking dates.' : 'Voting has closed.', 'closed');
-      var v = clean_(r, b), device = text_(b.device, 60);
-      var old = answers_(r).filter(function (x) { return x.person === v.person; })[0];
-      if (old && old.device !== device && b.replace !== true) throw oops_(v.person + ' already answered from another phone.', 'already');
-      save_(r, v, device);
-      return familyState_();
+      // The link says who this is, whatever the page sends.
+      b.person = me;
+      save_(r, clean_(r, b), 'own link');
+      return familyState_(me);
+    case 'free':
+      var who = who_(b.code);
+      if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(b.month || '') || b.month < today_().slice(0, 7)) throw oops_('Pick a month that hasn’t passed.');
+      var last = new Date(Number(b.month.slice(0, 4)), Number(b.month.slice(5)), 0).getDate();
+      var days = unique_(list_(b.days).filter(function (x) { return Math.floor(x) === x && x >= 1 && x <= last; })).sort(function (x, y) { return x - y; });
+      var row = rows_('Free').filter(function (o) { return o.person === who && o.month === b.month; })[0], vals = [who, b.month, JSON.stringify(days), Date.now()];
+      if (row) put_(tab_('Free'), row._row, 1, vals); else append_('Free', vals);
+      return familyState_(who);
     case 'setup':
       var s = JSON.parse(props_().getProperty('setup') || 'null');
       if (!s || s.until < Date.now() || s.hash !== sha_(text_(b.key, 60))) throw oops_('That setup link was already used or has expired. Get a new one from the Fam Time menu in your Google Sheet.', 'used');
@@ -154,7 +164,12 @@ function change_(b) {
         booker: known_(b.booker) ? b.booker : '', treat: text_(b.treat, 60)
       }) });
       break;
-    case 'newcode': props_().setProperty('code', random_(12)); break;
+    case 'newcode':
+      if (!known_(b.person)) throw oops_('Pick the person.');
+      var all = codes_(); all[b.person] = code_(b.person);
+      props_().setProperty('codes', JSON.stringify(all));
+      props_().deleteProperty('seen-' + b.person);
+      break;
     case 'passcode':
       if (!passOk_(b.old)) throw oops_('Your current passcode isn’t right.');
       setPass_(b.pass);
@@ -166,25 +181,33 @@ function change_(b) {
 }
 
 // ---------- What each page gets ----------
-function familyState_() {
-  var all = rounds_(), r = all[0] || null;
+function familyState_(me) {
+  var all = rounds_(), r = all[0] || null, got = r ? answers_(r) : [], mine = got.filter(function (v) { return v.person === me; })[0];
   return {
-    houses: HOUSES, people: PEOPLE, drives: DRIVES,
+    houses: HOUSES, people: PEOPLE, drives: DRIVES, me: me,
     round: r,
-    voted: r ? answers_(r).map(function (v) { return v.person; }) : [],
-    past: all.slice(1).filter(function (x) { return x.stage === 'posted' && x.result; }).map(function (x) { return x.result; })
+    voted: got.map(function (v) { return v.person; }),
+    mine: mine ? show_(mine) : null,
+    past: all.slice(1).filter(function (x) { return x.stage === 'posted' && x.result; }).map(function (x) { return x.result; }),
+    free: free_()
   };
 }
+function show_(v) { return { person: v.person, favorite: v.favorite || '', canBook: v.canbook === 'yes', dates: v.dates || [], note: v.note, at: Number(v.updated) }; }
+/** Days people marked free, from this month on. Everyone in the family sees these. */
+function free_() {
+  var now = today_().slice(0, 7);
+  return rows_('Free').filter(function (o) { return o.month >= now; }).map(function (o) { return { person: o.person, month: o.month, days: JSON.parse(o.days) }; });
+}
 function adminState_() {
-  var all = rounds_(), r = all[0] || null;
-  var show = function (v) { return { person: v.person, favorite: v.favorite || '', canBook: v.canbook === 'yes', dates: v.dates || [], note: v.note }; };
+  var all = rounds_(), r = all[0] || null, codes = codes_(), props = props_().getProperties();
   return {
     houses: HOUSES, people: PEOPLE, drives: DRIVES,
     round: r,
-    answers: r ? answers_(r, 'Dates').map(show) : [],
-    votes: r ? answers_(r, 'Votes').map(show) : [],
+    answers: r ? answers_(r, 'Dates').map(show_) : [],
+    votes: r ? answers_(r, 'Votes').map(show_) : [],
     past: all.slice(1).filter(function (x) { return x.result; }).map(function (x) { return x.result; }),
-    code: familyCode_()
+    free: free_(),
+    links: Object.keys(codes).map(function (p) { var s = JSON.parse(props['seen-' + p] || '{}'); return { person: p, code: codes[p], at: s.at || 0, app: s.app === true }; })
   };
 }
 
@@ -260,13 +283,23 @@ function deadline_(d, before) {
 
 // ---------- Who's allowed ----------
 function props_() { return PropertiesService.getScriptProperties(); }
-function familyCode_() {
-  var c = props_().getProperty('code');
-  if (!c) { c = random_(12); props_().setProperty('code', c); }
-  return c;
+// Everyone has their own link. The code in it says who they are.
+function code_(person) { return person.toLowerCase().replace(/[^a-z]/g, '') + '-' + random_(8); }
+function codes_() {
+  var old = JSON.parse(props_().getProperty('codes') || '{}'), out = {}, fresh = false;
+  PEOPLE.forEach(function (l) { l.forEach(function (p) { if (!old[p]) fresh = true; out[p] = old[p] || code_(p); }); });
+  if (fresh) props_().setProperty('codes', JSON.stringify(out));
+  return out;
 }
-function needCode_(code) {
-  if (text_(code, 40).toLowerCase() !== familyCode_()) throw oops_('That family link isn’t right. Ask for a new one.', 'bad_code');
+function who_(code) {
+  var c = text_(code, 60).toLowerCase(), all = codes_(), p = Object.keys(all).filter(function (x) { return all[x] === c; })[0];
+  if (!p) throw oops_('That link isn’t right, or it was replaced. Ask for a new one.', 'bad_code');
+  return p;
+}
+function seen_(p, app) {
+  var k = 'seen-' + p, s = JSON.parse(props_().getProperty(k) || '{}'), now = Date.now();
+  if (s.at > now - 600000 && (s.app || !app)) return;
+  props_().setProperty(k, JSON.stringify({ at: now, app: s.app === true || app }));
 }
 function setPass_(pass) {
   if (typeof pass !== 'string' || pass.length < 6 || pass.length > 100) throw oops_('Use at least 6 characters.');

@@ -137,3 +137,7 @@ export function ResultCard({ r }: { r: Result }) {
     </article>
   );
 }
+
+export const HOME = `${location.origin}${location.pathname}`;
+export const ownLink = (code: string) => `${HOME}#${code}`;
+export const standalone = () => matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;

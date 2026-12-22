@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { DINNERS, HOUSES, OUTINGS, PEOPLE, clock, everyone, longDate, monthName, outing, seasonIndex, shortDate, type AdminState, type Answer, type Round } from "./data";
+import { DINNERS, HOUSES, OUTINGS, PEOPLE, clock, everyone, bestDays, longDate, monthName, nextMonths, outing, seasonIndex, shortDate, type AdminState, type Answer, type Free, type PersonLink, type Round } from "./data";
 import { Art } from "./Art";
-import { ApiError, Loading, ResultCard, Steps, Sure, api, changeCount, names, resultText, say, shareText, store, useAct, useSaved } from "./shared";
+import { ApiError, HOME, Loading, ResultCard, Steps, Sure, api, changeCount, names, ownLink, resultText, say, shareText, store, useAct, useSaved } from "./shared";
 
 type Run = (body: Record<string, unknown>, done?: string) => Promise<boolean>;
 
@@ -74,19 +74,47 @@ export function AdminPage() {
         <button className="btn primary" disabled={busy || !pass}>{busy ? <><i className="spin" />One moment…</> : mode === "setup" ? "Save passcode" : "Sign in"}</button>
       </form></main>
   );
-  const link = `${location.origin}${location.pathname}#k=${s.code}`;
+  const link = HOME;
+  // Getting everyone in comes first, until they are.
+  const inviting = !s.round && s.links.some((x) => !x.at);
   const r = s.round;
   return (
     <main className="page admin" inert={busy} aria-busy={busy}>
-      {r && r.stage === "dates" ? <Finding key={r.id} r={r} answers={s.answers} run={run} busy={busy} link={link} />
-        : r && r.stage === "vote" ? <Voting key={r.id} r={r} answers={s.answers} votes={s.votes} run={run} busy={busy} link={link} /> : (
+      {inviting && <Links links={s.links} run={run} />}
+      {r && r.stage === "dates" ? <Finding key={r.id} r={r} answers={s.answers} links={s.links} run={run} busy={busy} link={link} />
+        : r && r.stage === "vote" ? <Voting key={r.id} r={r} answers={s.answers} votes={s.votes} links={s.links} run={run} busy={busy} link={link} /> : (
         <>{r?.result && <><ResultCard r={r.result} /><div className="row"><button className="btn" onClick={() => void shareText(`${resultText(r.result!)} Details: ${link}`)}>Text the plan</button><Again r={r} run={run} label="Undo and vote again" /></div></>}
           {r?.stage === "skipped" && <section><h1>Skipping {monthName(r.month)}</h1><div className="row"><button className="btn" onClick={() => void shareText(`Fam Time: we’re skipping ${monthName(r.month)}. We’ll find a date for the next one soon.`)}>Text the family</button><Again r={r} run={run} label="Never mind, find a date" /></div></section>}
-          <Create run={run} busy={busy} first={!r} last={r?.month ?? ""} /></>
+          <Create run={run} busy={busy} first={!r} last={r?.month ?? ""} free={s.free} /></>
       )}
-      <a className="btn" href={`#k=${s.code}`}>See what the family sees</a>
-      <Settings link={link} run={run} onOut={() => { setS(null); setMode("login"); }} />
+      {!inviting && <Links links={s.links} run={run} />}
+      <a className="btn" href={`#${s.links[0]?.code ?? ""}`}>Open my own page</a>
+      <Settings run={run} onOut={() => { setS(null); setMode("login"); }} />
     </main>
+  );
+}
+
+/** Text the group, or nudge one person with their own link. */
+function Ask({ waiting, links, text, link, first }: { waiting: string[]; links: PersonLink[]; text: string; link: string; first: boolean }) {
+  if (!waiting.length) return null;
+  return <section className="ask"><button className="btn primary" onClick={() => void shareText(`${text} ${link}`)}>{first ? "Text the family group" : "Text the group a reminder"}</button>
+    <details><summary>Text just one person</summary><p>This sends their own link, so it opens right to their page.</p><div className="chips">{waiting.map((p) => <button key={p} type="button" onClick={() => void shareText(`${text} ${ownLink(links.find((x) => x.person === p)?.code ?? "")}`)}>{p}</button>)}</div></details></section>;
+}
+const when = (t: number) => new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+/** Everyone's own link, and whether they've opened it. */
+function Links({ links, run }: { links: PersonLink[]; run: Run }) {
+  const inn = links.filter((x) => x.at).length, [open, setOpen] = useState("");
+  const invite = (x: PersonLink) => `Hey ${x.person}! This is your own link to Fam Time, where we pick what we’re doing next. Tap it and follow the steps to put it on your phone. It’s just for you, so please don’t forward it: ${ownLink(x.code)}`;
+  return (
+    <details className="settings" open={inn < links.length}><summary>Who’s in: {inn} of {links.length}</summary>
+      <p>Text each person their own link. That’s how the app knows who’s who.</p>
+      <ul className="people">{links.map((x) => <li key={x.person} className={x.at ? "in" : ""}>
+        <div><span><b>{x.person}</b>{x.at ? `${x.app ? "On their phone. " : ""}Opened ${when(x.at)}` : "Hasn’t opened it yet"}</span>
+          <button type="button" className={x.at ? "btn" : "btn primary"} onClick={() => void shareText(invite(x))}>Text {x.person}</button>
+          <button type="button" className="more" aria-expanded={open === x.person} aria-label={`More for ${x.person}`} onClick={() => setOpen(open === x.person ? "" : x.person)}>•••</button></div>
+        {open === x.person && <div className="row"><button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(ownLink(x.code)).then(() => say("ok", `${x.person}’s link is copied.`)).catch(() => say("err", "Couldn’t copy it. Use the Text button instead."))}>Copy link</button>
+          <Sure label="Replace link" ask={`${x.person}’s link will stop working, and you’ll need to text a new one.`} yes="Yes, replace it" onYes={() => void run({ action: "newcode", person: x.person }, `${x.person} has a new link. Text it to them.`)} /></div>}
+      </li>)}</ul></details>
   );
 }
 
@@ -102,7 +130,7 @@ const Remove = ({ r, run, busy }: { r: Round; run: Run; busy: boolean }) => (
     <button className="btn danger" disabled={busy} onClick={() => void run({ action: "delete", roundId: r.id }, "Deleted.")}>Delete it for good</button></details>
 );
 
-function Finding({ r, answers, run, busy, link }: { r: Round; answers: Answer[]; run: Run; busy: boolean; link: string }) {
+function Finding({ r, answers, links, run, busy, link }: { r: Round; answers: Answer[]; links: PersonLink[]; run: Run; busy: boolean; link: string }) {
   const waiting = waitingOn(answers), m = monthName(r.month);
   const top = leaders(r.dates, (d) => answers.filter((v) => v.dates.includes(d)));
   const [setting, setSetting] = useState(false);
@@ -110,7 +138,7 @@ function Finding({ r, answers, run, busy, link }: { r: Round; answers: Answer[];
     <>
       <header><Steps at={0} /><h1>{answers.length} of {everyone().length} people answered</h1>
         <p>{r.open ? `Finding a date for ${m} until ${longDate(r.deadline)}.` : `Done collecting dates for ${m}.`}{waiting.length > 0 && ` Waiting on ${names(waiting)}.`}</p></header>
-      {r.open && waiting.length > 0 && <div className="row"><button className="btn primary" onClick={() => void shareText(`Fam Time: are we doing something in ${m}? Tap the dates that work for you by ${shortDate(r.deadline)}: ${link}`)}>{answers.length ? "Text a reminder" : "Text the link"}</button></div>}
+      {r.open && <Ask waiting={waiting} links={links} first={!answers.length} link={link} text={`Fam Time: are we doing something in ${m}? Tap the dates that work for you by ${shortDate(r.deadline)}:`} />}
       <section><h2>Dates</h2><DateTally r={r} answers={answers} top={top} /></section>
       <Notes l={answers} />
       {setting ? <SetDate r={r} run={run} busy={busy} date={top[0] ?? ""} tied={top.length > 1} />
@@ -126,19 +154,19 @@ function Finding({ r, answers, run, busy, link }: { r: Round; answers: Answer[];
 function SetDate({ r, run, busy, date, tied }: { r: Round; run: Run; busy: boolean; date: string; tied: boolean }) {
   const k = `fam-set-${r.id}`, [d, setD] = useState(date), [opts, setOpts] = useSaved<string[]>(k + "o", []), [deadline, setDeadline] = useSaved(k + "d", ""), [note, setNote] = useSaved(k + "n", "");
   return (
-    <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action: "setdate", roundId: r.id, date: d, options: opts, deadline, note }, "The vote is live. Now text the link to everyone."); }}>
+    <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action: "setdate", roundId: r.id, date: d, options: opts, deadline, note }, "The vote is live. Now let everyone know."); }}>
       <h2>Set the date and start the vote</h2>{tied && <p className="hint">Some dates are tied. You make the call.</p>}
       <label className="field">Date<select required value={d} onChange={(x) => setD(x.currentTarget.value)}><option value="">Choose one</option>{r.dates.map((x) => <option key={x} value={x}>{longDate(x)}</option>)}</select></label>
       <Pick opts={opts} setOpts={setOpts} date={d} />
       <label className="field">Voting ends<input type="date" required value={deadline} onChange={(e) => setDeadline(e.currentTarget.value)} /></label>
       <label className="field">Message on the ballot (optional)<textarea rows={2} maxLength={400} value={note} onChange={(e) => setNote(e.currentTarget.value)} /></label>
       <button className="btn primary" disabled={busy}>Start the vote</button>
-      <p className="hint">Nobody gets a message until you text them the link.</p>
+      <p className="hint">Nobody gets a message until you text them.</p>
     </form>
   );
 }
 
-function Voting({ r, answers, votes, run, busy, link }: { r: Round; answers: Answer[]; votes: Answer[]; run: Run; busy: boolean; link: string }) {
+function Voting({ r, answers, votes, links, run, busy, link }: { r: Round; answers: Answer[]; votes: Answer[]; links: PersonLink[]; run: Run; busy: boolean; link: string }) {
   const waiting = waitingOn(votes);
   const favs = (o: string) => votes.filter((v) => v.favorite === o);
   const top = leaders(r.options, favs);
@@ -149,7 +177,7 @@ function Voting({ r, answers, votes, run, busy, link }: { r: Round; answers: Ans
     <>
       <header><Steps at={1} /><h1>{votes.length} of {everyone().length} people voted</h1>
         <p>We’re on for {longDate(r.date)}. {r.open ? `Voting is open until ${longDate(r.deadline)}.` : "Voting is closed."}{waiting.length > 0 && ` Waiting on ${names(waiting)}.`}{cant.length > 0 && ` ${names(cant)} can’t make that date.`}</p></header>
-      {r.open && waiting.length > 0 && <div className="row"><button className="btn primary" onClick={() => void shareText(`Fam Time is on for ${longDate(r.date)}! Vote on what we do by ${shortDate(r.deadline)}: ${link}`)}>{votes.length ? "Text a reminder" : "Text the link"}</button></div>}
+      {r.open && <Ask waiting={waiting} links={links} first={!votes.length} link={link} text={`Fam Time is on for ${longDate(r.date)}! Vote on what we do by ${shortDate(r.deadline)}:`} />}
       <section><h2>Favorites</h2>
         <ul className="tally">{r.options.map((o) => { const f = favs(o); return <li key={o} className={top.includes(o) ? "top" : ""}><Art id={o} /><span><b>{outing(o).name}</b>{f.length ? names(f.map((v) => v.person)) : "No votes yet"}</span><strong>{f.length}</strong></li>; })}</ul></section>
       <section><h2>Who can book it</h2><p>{offers.length ? `${names(offers)} offered to book it.` : "Nobody has offered yet. If nobody does, each house books its own spot."}</p></section>
@@ -169,7 +197,7 @@ function Post({ r, run, busy, option, offers, tied }: { r: Round; run: Run; busy
   const list = DINNERS[outing(o).area] ?? [];
   const people = everyone().map((x) => <option key={x} value={x}>{x}{offers.includes(x) ? " (offered)" : ""}</option>);
   return (
-    <form className="panel" onSubmit={(x) => { x.preventDefault(); void run({ action: "post", roundId: r.id, option: o, time: t, dinner: e, note: n, booker: k, treat: w }, "Posted. Everyone can see it at the family link."); }}>
+    <form className="panel" onSubmit={(x) => { x.preventDefault(); void run({ action: "post", roundId: r.id, option: o, time: t, dinner: e, note: n, booker: k, treat: w }, "Posted. Everyone can see it in the app."); }}>
       <h2>Post the plan</h2>{tied && <p className="hint">Outings are tied. You make the call.</p>}
       <label className="field">Outing<select required value={o} onChange={(x) => { setO(x.currentTarget.value); setT(outing(x.currentTarget.value).meet); setE(""); }}><option value="">Choose one</option>{r.options.map((x) => <option key={x} value={x}>{outing(x).name}</option>)}</select></label>
       <label className="field">Meet there at<input type="time" required value={t} onChange={(x) => setT(x.currentTarget.value)} /></label>
@@ -226,39 +254,36 @@ function Pick({ opts, setOpts, date }: { opts: string[]; setOpts: (o: string[]) 
   );
 }
 
-/** The next twelve months, as 2027-03. */
-const months = () => { const n = new Date(); return Array.from({ length: 12 }, (_, i) => { const d = new Date(n.getFullYear(), n.getMonth() + i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }); };
-
-function Create({ run, busy, first, last }: { run: Run; busy: boolean; first: boolean; last: string }) {
-  const all = months();
+function Create({ run, busy, first, last, free }: { run: Run; busy: boolean; first: boolean; last: string; free: Free[] }) {
+  const all = nextMonths(12);
   const [month, setMonth] = useState(all.find((x) => x > last && x > all[0]) ?? all[1]);
   const [dates, setDates] = useSaved<string[]>("fam-new-dates", ["", "", ""]);
   const [deadline, setDeadline] = useSaved("fam-new-by", "");
   const [note, setNote] = useSaved("fam-new-note", "");
   const real = [...new Set(dates.filter(Boolean))].sort();
+  const best = bestDays(free, month).slice(0, 6);
+  const toggle = (x: string) => { if (dates.includes(x)) return setDates(dates.map((y) => (y === x ? "" : y))); const i = dates.indexOf(""); setDates(i >= 0 ? dates.map((y, j) => (j === i ? x : y)) : dates.length < 8 ? [...dates, x] : dates); };
   return (
-    <form className="create" onSubmit={(e) => { e.preventDefault(); void run({ action: "create", month, dates: real, deadline, note }, "It’s live. Now text the link to everyone.").then((ok) => { if (ok) ["dates", "by", "note"].forEach((x) => store.set("fam-new-" + x, "")); }); }}>
+    <form className="create" onSubmit={(e) => { e.preventDefault(); void run({ action: "create", month, dates: real, deadline, note }, "It’s live. Now let everyone know.").then((ok) => { if (ok) ["dates", "by", "note"].forEach((x) => store.set("fam-new-" + x, "")); }); }}>
       <header>{first ? <h1>Are we doing something?</h1> : <h2>Plan the next one</h2>}<p>Start with the date. You’ll choose the outings to vote on once you know what works.</p></header>
       <label className="field">Month<select value={month} onChange={(e) => setMonth(e.currentTarget.value)}>{all.map((x) => <option key={x} value={x}>{monthName(x)} {x.slice(0, 4)}</option>)}</select></label>
       <fieldset><legend>Possible dates</legend>
+        {best.length > 0 ? <><p className="hint">Best days from the family calendar. Tap to add them.</p><div className="chips">{best.map((x) => <button key={x.date} type="button" aria-pressed={dates.includes(x.date)} onClick={() => toggle(x.date)}>{shortDate(x.date)}, {x.people.length} free</button>)}</div></>
+          : <p className="hint">Nobody has marked {monthName(month)} on the family calendar yet. <button type="button" className="inline" onClick={() => void shareText(`Fam Time: can everybody mark the days you’re free in ${monthName(month)}? Open the app and tap “Our calendar.” ${HOME}`)}>Text the group to ask</button></p>}
         {dates.map((d, i) => <label key={i} className="field"><span className="sr">Date {i + 1}</span><input type="date" value={d} onChange={(e) => setDates(dates.map((x, j) => (j === i ? e.currentTarget.value : x)))} /></label>)}
         {dates.length < 8 && <button type="button" className="btn" onClick={() => setDates([...dates, ""])}>Add another date</button>}</fieldset>
       <label className="field">Answer by<input type="date" required value={deadline} onChange={(e) => setDeadline(e.currentTarget.value)} /></label>
       <label className="field">Message to everyone (optional)<textarea rows={2} maxLength={400} value={note} onChange={(e) => setNote(e.currentTarget.value)} /></label>
       <button className="btn primary" disabled={busy || !real.length}>Ask the family</button>
-      <p className="hint">Nobody gets a message until you text them the link.</p>
+      <p className="hint">Nobody gets a message until you text them.</p>
     </form>
   );
 }
 
-function Settings({ link, run, onOut }: { link: string; run: Run; onOut: () => void }) {
-  const [copied, setCopied] = useState(false), [old, setOld] = useState(""), [p, setP] = useState("");
+function Settings({ run, onOut }: { run: Run; onOut: () => void }) {
+  const [old, setOld] = useState(""), [p, setP] = useState("");
   return (
-    <details className="settings"><summary>Family link and passcode</summary>
-      <label className="field">Family link<input readOnly value={link} onFocus={(e) => e.currentTarget.select()} /></label>
-      <div className="row"><button className="btn" onClick={() => void navigator.clipboard.writeText(link).then(() => { setCopied(true); say("ok", "Link copied."); setTimeout(() => setCopied(false), 3000); }).catch(() => say("err", "Couldn’t copy it. Press and hold the link above to copy."))}>{copied ? "Copied" : "Copy link"}</button>
-        <Sure label="Make a new link" ask="The link everyone has now will stop working, and you’ll need to text the new one." yes="Yes, make a new link" onYes={() => void run({ action: "newcode" }, "New link made. Text it to everyone.")} /></div>
-      <p className="hint">Make a new link if this one gets shared with someone outside the family.</p>
+    <details className="settings"><summary>Your passcode</summary>
       <form onSubmit={(e) => { e.preventDefault(); void run({ action: "passcode", old, pass: p }, "Passcode changed. Other phones are signed out.").then((ok) => { if (ok) { setOld(""); setP(""); } }); }}>
         <label className="field">Current passcode<input type="password" autoComplete="current-password" value={old} onChange={(e) => setOld(e.currentTarget.value)} /></label>
         <label className="field">New passcode<input type="password" autoComplete="new-password" value={p} onChange={(e) => setP(e.currentTarget.value)} /></label>

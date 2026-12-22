@@ -10,7 +10,8 @@ function App() {
   if (!API) return <main className="page narrow"><h1>Almost ready</h1><p>Fam Time is still being set up. Check back soon.</p></main>;
   const q = new URLSearchParams(hash.slice(1));
   if (q.has("admin") || q.has("setup")) return <><Status /><AdminPage key={q.has("setup") ? hash : "admin"} /></>;
-  return <><Status /><VotePage key={q.get("k") ?? ""} code={q.get("k") ?? ""} /></>;
+  const code = q.get("k") ?? hash.slice(1);
+  return <><Status /><VotePage key={code} code={code} /></>;
 }
 render(<App />, document.getElementById("app")!);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
