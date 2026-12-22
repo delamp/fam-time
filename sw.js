@@ -1,10 +1,10 @@
 // Offline helper for the Fam Time app. It only keeps a copy of the page itself so the
 // app opens without a connection; votes always come live from the Google Sheet.
-const CACHE = 'fam-time-v6';
+const CACHE = 'fam-time-v7';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './manifest-ios.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -22,7 +22,7 @@ self.addEventListener('fetch', (event) => {
   // Network first so updates show up right away; fall back to the saved copy offline.
   // On a slow connection, open the saved copy after 3 seconds instead of a blank screen.
   const saved = () => caches.match(event.request, { ignoreSearch: true }).then((hit) => hit || (event.request.mode === 'navigate' ? caches.match('./') : undefined));
-  const live = fetch(event.request).then((res) => {
+  const live = fetch(event.request.mode === 'navigate' ? new Request(event.request.url, { cache: 'no-cache' }) : event.request).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(url.origin + url.pathname, copy)); }
     return res;
   });
