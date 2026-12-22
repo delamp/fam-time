@@ -91,11 +91,15 @@ export const clock = (hhmm: string, minus = 0) => {
   return `${H % 12 || 12}:${String(t % 60).padStart(2, "0")}\u00a0${H < 12 ? "am" : "pm"}`;
 };
 
-export type Vote = { person: string; favorite: string; dates: string[]; note: string; updatedAt: number };
-export type Result = { option: string; date: string; time: string; dinner: string; note: string; going: string[] };
+export const monthName = (m: string) => D(m + "-01").toLocaleDateString("en-US", { month: "long" });
+
+/** One person's answer: dates while we find the date, a favorite once we're voting. */
+export type Answer = { person: string; favorite: string; canBook: boolean; dates: string[]; note: string };
+export type Result = { option: string; date: string; time: string; dinner: string; note: string; booker: string; treat: string };
+/** Each month goes from "dates" to "vote" to "posted", or gets skipped. */
 export type Round = {
-  id: string; note: string; host: string; status: "open" | "closed" | "posted";
-  deadline: string; options: string[]; dates: string[]; result: Result | null; createdAt: number;
+  id: string; month: string; stage: "dates" | "vote" | "posted" | "skipped"; open: boolean; note: string;
+  deadline: string; dates: string[]; date: string; options: string[]; result: Result | null; createdAt: number;
 };
 export type FamilyState = { round: Round | null; voted: string[]; past: Result[] };
-export type AdminState = { round: Round | null; votes: Vote[]; past: { id: string; result: Result }[]; code: string };
+export type AdminState = { round: Round | null; answers: Answer[]; votes: Answer[]; past: Result[]; code: string };

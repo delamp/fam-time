@@ -11,8 +11,9 @@ var HOUSES = [];
 var PEOPLE = [];
 var DRIVES = {};
 var TABS = {
-  Rounds: ['id', 'created', 'status', 'deadline', 'options', 'dates', 'note', 'host', 'result'],
-  Votes: ['round', 'person', 'favorite', 'dates', 'note', 'device', 'updated']
+  Rounds: ['id', 'created', 'month', 'stage', 'closed', 'deadline', 'dates', 'date', 'options', 'note', 'result'],
+  Dates: ['round', 'person', 'dates', 'note', 'device', 'updated'],
+  Votes: ['round', 'person', 'favorite', 'canbook', 'note', 'device', 'updated']
 };
 var SESSION_DAYS = 60;
 
@@ -57,7 +58,7 @@ function doPost(e) {
 function handle_(b) {
   if (b.action === 'state') { needCode_(b.code); return familyState_(); }
   if (b.action === 'login') { return login_(b.pass); }
-  if (b.action !== 'vote' && b.action !== 'setup') {
+  if (b.action !== 'dates' && b.action !== 'vote' && b.action !== 'setup') {
     needAdmin_(b.t);
     if (b.action === 'admin') return adminState_();
   }
@@ -70,14 +71,16 @@ function handle_(b) {
 function change_(b) {
   var r;
   switch (b.action) {
+    // Each month goes: find the date, vote on the outing, get it booked.
+    case 'dates':
     case 'vote':
       needCode_(b.code);
       r = round_(b.roundId);
-      if (r.status !== 'open') throw oops_('Voting has closed.', 'closed');
-      var v = cleanVote_(r, b), device = text_(b.device, 60);
-      var old = votes_(r.id).filter(function (x) { return x.person === v.person; })[0];
-      if (old && old.device !== device && b.replace !== true) throw oops_(v.person + ' already voted from another phone.', 'already');
-      saveVote_(r.id, v, device);
+      if (r.stage !== b.action || !r.open) throw oops_(b.action === 'dates' ? 'We’re done picking dates.' : 'Voting has closed.', 'closed');
+      var v = clean_(r, b), device = text_(b.device, 60);
+      var old = answers_(r).filter(function (x) { return x.person === v.person; })[0];
+      if (old && old.device !== device && b.replace !== true) throw oops_(v.person + ' already answered from another phone.', 'already');
+      save_(r, v, device);
       return familyState_();
     case 'setup':
       var s = JSON.parse(props_().getProperty('setup') || 'null');
@@ -89,41 +92,55 @@ function change_(b) {
     case 'logout': endSession_(b.t); return { done: true };
     case 'create':
       var now = rounds_()[0];
-      if (now && now.status !== 'posted') throw oops_('Finish or delete the current vote first.');
-      var options = unique_(list_(b.options).map(function (x) { return text_(x, 90); })).filter(function (x) { return /^[a-z]{3,12}$/.test(x) || (/^custom:/.test(x) && x.length > 8); });
+      if (now && now.stage !== 'posted' && now.stage !== 'skipped') throw oops_('Finish or delete the current month first.');
+      if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(b.month || '')) throw oops_('Pick the month.');
       var dates = unique_(list_(b.dates).filter(isDate_)).sort();
-      if (options.length < 2 || options.length > 6) throw oops_('Pick 2 to 6 outings.');
       if (dates.length < 1 || dates.length > 8) throw oops_('Add 1 to 8 dates.');
-      if (!isDate_(b.deadline) || b.deadline < today_()) throw oops_('Pick a voting deadline that hasn’t passed.');
-      if (dates[0] < b.deadline) throw oops_('Voting should end before the first date.');
-      append_('Rounds', [Utilities.getUuid(), String(Date.now()), 'open', b.deadline, JSON.stringify(options), JSON.stringify(dates), text_(b.note, 400), HOUSES.indexOf(b.host) >= 0 ? b.host : '', '']);
+      deadline_(b.deadline, dates[0]);
+      append_('Rounds', [Utilities.getUuid(), String(Date.now()), b.month, 'dates', '', b.deadline, JSON.stringify(dates), '', '[]', text_(b.note, 400), '']);
       break;
-    case 'close': r = round_(b.roundId); if (r.status === 'open') setRound_(r, { status: 'closed' }); break;
+    case 'setdate':
+      r = round_(b.roundId);
+      if (r.stage !== 'dates') throw oops_('The date is already set.');
+      if (r.dates.indexOf(b.date) < 0) throw oops_('Pick the date.');
+      var options = unique_(list_(b.options).map(function (x) { return text_(x, 90); })).filter(function (x) { return /^[a-z]{3,12}$/.test(x) || (/^custom:/.test(x) && x.length > 8); });
+      if (options.length < 2 || options.length > 6) throw oops_('Pick 2 to 6 outings.');
+      deadline_(b.deadline, b.date);
+      setRound_(r, { stage: 'vote', closed: '', date: b.date, options: JSON.stringify(options), deadline: b.deadline, note: text_(b.note, 400) });
+      break;
+    case 'skip': r = round_(b.roundId); if (r.stage === 'dates') setRound_(r, { stage: 'skipped', closed: 'yes' }); break;
+    case 'close': r = round_(b.roundId); if (r.open) setRound_(r, { closed: 'yes' }); break;
     case 'reopen':
       r = round_(b.roundId);
-      if (!isDate_(b.deadline) || b.deadline < today_()) throw oops_('Pick a new deadline that hasn’t passed.');
-      setRound_(r, { status: 'open', deadline: b.deadline, result: '' });
+      deadline_(b.deadline, r.stage === 'dates' || r.stage === 'skipped' ? '' : r.date);
+      setRound_(r, { stage: r.stage === 'posted' ? 'vote' : r.stage === 'skipped' ? 'dates' : r.stage, closed: '', deadline: b.deadline, result: '' });
+      break;
+    case 'backtodates':
+      r = round_(b.roundId);
+      if (r.stage !== 'vote') throw oops_('That vote is no longer here. Refresh the page.');
+      deadline_(b.deadline, '');
+      removeRows_('Votes', function (x) { return x.round === r.id; });
+      setRound_(r, { stage: 'dates', closed: '', deadline: b.deadline, date: '', options: '[]' });
       break;
     case 'delete':
       r = round_(b.roundId);
-      removeRows_('Votes', function (x) { return x.round === r.id; });
-      removeRows_('Rounds', function (x) { return x.id === r.id; });
+      ['Dates', 'Votes', 'Rounds'].forEach(function (n) { removeRows_(n, function (x) { return (n === 'Rounds' ? x.id : x.round) === r.id; }); });
       break;
     case 'enter':
       r = round_(b.roundId);
-      if (r.status === 'posted') throw oops_('The result is already posted.');
-      saveVote_(r.id, cleanVote_(r, b), 'admin');
+      if (r.stage !== 'dates' && r.stage !== 'vote') throw oops_('The plan is already posted.');
+      save_(r, clean_(r, b), 'admin');
       break;
-    case 'unvote': removeRows_('Votes', function (x) { return x.round === b.roundId && x.person === b.person; }); break;
+    case 'unvote': r = round_(b.roundId); removeRows_(tabFor_(r), function (x) { return x.round === r.id && x.person === b.person; }); break;
     case 'post':
       r = round_(b.roundId);
+      if (r.stage !== 'vote') throw oops_('Set the date first.');
       var option = text_(b.option, 120);
       if (r.options.indexOf(option) < 0) throw oops_('Pick the outing.');
-      if (r.dates.indexOf(b.date) < 0) throw oops_('Pick the date.');
       if (!/^\d\d:\d\d$/.test(b.time || '')) throw oops_('Set the meeting time.');
-      setRound_(r, { status: 'posted', result: JSON.stringify({
-        option: option, date: b.date, time: b.time, dinner: text_(b.dinner, 90), note: text_(b.note, 400),
-        going: votes_(r.id).filter(function (x) { return x.dates.indexOf(b.date) >= 0; }).map(function (x) { return x.person; })
+      setRound_(r, { stage: 'posted', closed: 'yes', result: JSON.stringify({
+        option: option, date: r.date, time: b.time, dinner: text_(b.dinner, 90), note: text_(b.note, 400),
+        booker: known_(b.booker) ? b.booker : '', treat: text_(b.treat, 60)
       }) });
       break;
     case 'newcode': props_().setProperty('code', random_(12)); break;
@@ -143,17 +160,19 @@ function familyState_() {
   return {
     houses: HOUSES, people: PEOPLE, drives: DRIVES,
     round: r,
-    voted: r ? votes_(r.id).map(function (v) { return v.person; }) : [],
-    past: all.slice(1).filter(function (x) { return x.status === 'posted' && x.result; }).map(function (x) { return x.result; })
+    voted: r ? answers_(r).map(function (v) { return v.person; }) : [],
+    past: all.slice(1).filter(function (x) { return x.stage === 'posted' && x.result; }).map(function (x) { return x.result; })
   };
 }
 function adminState_() {
   var all = rounds_(), r = all[0] || null;
+  var show = function (v) { return { person: v.person, favorite: v.favorite || '', canBook: v.canbook === 'yes', dates: v.dates || [], note: v.note }; };
   return {
     houses: HOUSES, people: PEOPLE, drives: DRIVES,
     round: r,
-    votes: r ? votes_(r.id).map(function (v) { return { person: v.person, favorite: v.favorite, dates: v.dates, note: v.note, updatedAt: v.updatedAt }; }) : [],
-    past: all.slice(1).filter(function (x) { return x.result; }).map(function (x) { return { id: x.id, result: x.result }; }),
+    answers: r ? answers_(r, 'Dates').map(show) : [],
+    votes: r ? answers_(r, 'Votes').map(show) : [],
+    past: all.slice(1).filter(function (x) { return x.result; }).map(function (x) { return x.result; }),
     code: familyCode_()
   };
 }
@@ -189,9 +208,9 @@ function removeRows_(name, test) {
 function rounds_() {
   return rows_('Rounds').map(function (o) {
     return {
-      id: o.id, note: o.note, host: o.host, deadline: o.deadline, options: JSON.parse(o.options), dates: JSON.parse(o.dates),
+      id: o.id, month: o.month, stage: o.stage, note: o.note, deadline: o.deadline, dates: JSON.parse(o.dates), date: o.date, options: JSON.parse(o.options),
       result: o.result ? JSON.parse(o.result) : null, createdAt: Number(o.created), row: o._row,
-      status: o.status === 'open' && o.deadline < today_() ? 'closed' : o.status
+      open: (o.stage === 'dates' || o.stage === 'vote') && !o.closed && o.deadline >= today_()
     };
   }).sort(function (a, b) { return b.createdAt - a.createdAt; });
 }
@@ -204,21 +223,28 @@ function setRound_(r, change) {
   var t = tab_('Rounds');
   Object.keys(change).forEach(function (k) { put_(t, r.row, TABS.Rounds.indexOf(k) + 1, [change[k]]); });
 }
-function votes_(id) {
-  return rows_('Votes').filter(function (o) { return o.round === id; }).map(function (o) {
-    return { person: o.person, favorite: o.favorite, dates: JSON.parse(o.dates), note: o.note, device: o.device, updatedAt: Number(o.updated), row: o._row };
-  });
+function tabFor_(r) { return r.stage === 'dates' || r.stage === 'skipped' ? 'Dates' : 'Votes'; }
+function answers_(r, name) {
+  return rows_(name || tabFor_(r)).filter(function (o) { return o.round === r.id; }).map(function (o) { if (o.dates) o.dates = JSON.parse(o.dates); return o; });
 }
-function saveVote_(id, v, device) {
-  var old = votes_(id).filter(function (x) { return x.person === v.person; })[0];
-  var row = [id, v.person, v.favorite, JSON.stringify(v.dates), v.note, device, String(Date.now())];
-  if (old) put_(tab_('Votes'), old.row, 1, row); else append_('Votes', row);
+function save_(r, v, device) {
+  var name = tabFor_(r), old = answers_(r).filter(function (x) { return x.person === v.person; })[0];
+  v.round = r.id; v.device = device; v.updated = Date.now();
+  var row = TABS[name].map(function (c) { return v[c]; });
+  if (old) put_(tab_(name), old._row, 1, row); else append_(name, row);
 }
-function cleanVote_(r, b) {
-  var favorite = text_(b.favorite, 120), dates = list_(b.dates);
-  if (!PEOPLE.some(function (l) { return l.indexOf(b.person) >= 0; })) throw oops_('Pick your name.');
-  if (r.options.indexOf(favorite) < 0) throw oops_('Pick a favorite.');
-  return { person: b.person, favorite: favorite, dates: r.dates.filter(function (d) { return dates.indexOf(d) >= 0; }), note: text_(b.note, 280) };
+function known_(person) { return PEOPLE.some(function (l) { return l.indexOf(person) >= 0; }); }
+function clean_(r, b) {
+  if (!known_(b.person)) throw oops_('Pick your name.');
+  var v = { person: b.person, note: text_(b.note, 280) };
+  if (r.stage === 'dates') { var d = list_(b.dates); v.dates = JSON.stringify(r.dates.filter(function (x) { return d.indexOf(x) >= 0; })); return v; }
+  v.favorite = text_(b.favorite, 120); v.canbook = b.canBook === true ? 'yes' : '';
+  if (r.options.indexOf(v.favorite) < 0) throw oops_('Pick a favorite.');
+  return v;
+}
+function deadline_(d, before) {
+  if (!isDate_(d) || d < today_()) throw oops_('Pick a deadline that hasn’t passed.');
+  if (before && d > before) throw oops_('The deadline should come before the outing.');
 }
 
 // ---------- Who's allowed ----------

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { DINNERS, HOUSES, OUTINGS, PEOPLE, clock, everyone, longDate, outing, seasonIndex, shortDate, type AdminState, type Round, type Vote } from "./data";
+import { DINNERS, HOUSES, OUTINGS, PEOPLE, clock, everyone, longDate, monthName, outing, seasonIndex, shortDate, type AdminState, type Answer, type Round } from "./data";
 import { Art } from "./Art";
-import { ApiError, ResultCard, api, names, resultText, shareText, store } from "./shared";
+import { ApiError, ResultCard, Steps, api, names, resultText, shareText, store } from "./shared";
 
 type Run = (body: Record<string, unknown>, done?: string) => Promise<boolean>;
 
@@ -40,7 +40,7 @@ export function AdminPage() {
     e.preventDefault();
     if (mode === "setup") {
       if (pass !== again) return setError("Those don’t match. Type the same passcode twice.");
-      if (await run({ action: "setup", key, pass }, "You’re all set. Start the first vote below.")) history.replaceState(null, "", "#admin");
+      if (await run({ action: "setup", key, pass }, "You’re all set. Start the first month below.")) history.replaceState(null, "", "#admin");
     } else await run({ action: "login", pass });
     setPass(""); setAgain("");
   }
@@ -61,9 +61,11 @@ export function AdminPage() {
   return (
     <main className="page admin">
       {(msg || error) && <p className={error ? "err toast" : "ok toast"} role="status">{error || msg}</p>}
-      {r && r.status !== "posted" ? <Live key={r.id} r={r} votes={s.votes} run={run} busy={busy} link={link} /> : (
+      {r && r.stage === "dates" ? <Finding key={r.id} r={r} answers={s.answers} run={run} busy={busy} link={link} />
+        : r && r.stage === "vote" ? <Voting key={r.id} r={r} answers={s.answers} votes={s.votes} run={run} busy={busy} link={link} /> : (
         <>{r?.result && <><ResultCard r={r.result} /><div className="row"><button className="btn" onClick={() => void shareText(`${resultText(r.result!)} Details: ${link}`)}>Text the plan</button><Again r={r} run={run} label="Undo and vote again" /></div></>}
-          <Create run={run} busy={busy} first={!r} /></>
+          {r?.stage === "skipped" && <section><h1>Skipping {monthName(r.month)}</h1><div className="row"><button className="btn" onClick={() => void shareText(`Fam Time: we’re skipping ${monthName(r.month)}. We’ll find a date for the next one soon.`)}>Text the family</button><Again r={r} run={run} label="Never mind, find a date" /></div></section>}
+          <Create run={run} busy={busy} first={!r} last={r?.month ?? ""} /></>
       )}
       <a className="btn" href={`#k=${s.code}`}>See what the family sees</a>
       <Settings link={link} run={run} onOut={() => { setS(null); setMode("login"); }} />
@@ -71,46 +73,91 @@ export function AdminPage() {
   );
 }
 
-function Live({ r, votes, run, busy, link }: { r: Round; votes: Vote[]; run: Run; busy: boolean; link: string }) {
-  const waiting = everyone().filter((h) => !votes.some((v) => v.person === h));
-  const dateCount = (d: string) => votes.filter((v) => v.dates.includes(d));
-  const best = Math.max(0, ...r.dates.map((d) => dateCount(d).length));
-  const topDates = best ? r.dates.filter((d) => dateCount(d).length === best) : [];
-  // The date comes first; the outing is the favorite among everyone who voted.
-  const favCount = (o: string) => votes.filter((v) => v.favorite === o);
-  const most = Math.max(0, ...r.options.map((o) => favCount(o).length));
-  const topOuts = most ? r.options.filter((o) => favCount(o).length === most) : [];
-  const [posting, setPosting] = useState(false);
-  const ask = `Fam Time vote! Pick our next outing and the dates that work by ${shortDate(r.deadline)}: ${link}`;
+const waitingOn = (l: Answer[]) => everyone().filter((h) => !l.some((v) => v.person === h));
+/** The choices the most people picked. */
+const leaders = (keys: string[], count: (k: string) => Answer[]) => { const most = Math.max(0, ...keys.map((k) => count(k).length)); return most ? keys.filter((k) => count(k).length === most) : []; };
+const Notes = ({ l }: { l: Answer[] }) => <>{l.some((v) => v.note) && <section><h2>Notes</h2>{l.filter((v) => v.note).map((v) => <p key={v.person}><b>{v.person}:</b> {v.note}</p>)}</section>}</>;
+const DateTally = ({ r, answers, top }: { r: Round; answers: Answer[]; top: string[] }) => (
+  <ul className="tally">{r.dates.map((d) => { const f = answers.filter((v) => v.dates.includes(d)), no = answers.filter((v) => !v.dates.includes(d)); return <li key={d} className={top.includes(d) ? "top" : ""}><span><b>{longDate(d)}</b>{f.length === everyone().length ? "Works for everybody" : f.length ? names(f.map((v) => v.person)) : "Nobody yet"}{f.length > 0 && no.length > 0 && <i>Can’t: {names(no.map((v) => v.person))}</i>}</span><strong>{f.length}</strong></li>; })}</ul>
+);
+const Remove = ({ r, run, busy }: { r: Round; run: Run; busy: boolean }) => (
+  <details><summary>Delete {monthName(r.month)}</summary><p>This removes the dates, the outings and everyone’s answers. It can’t be undone.</p>
+    <button className="btn danger" disabled={busy} onClick={() => void run({ action: "delete", roundId: r.id }, "Deleted.")}>Delete it for good</button></details>
+);
+
+function Finding({ r, answers, run, busy, link }: { r: Round; answers: Answer[]; run: Run; busy: boolean; link: string }) {
+  const waiting = waitingOn(answers), m = monthName(r.month);
+  const top = leaders(r.dates, (d) => answers.filter((v) => v.dates.includes(d)));
+  const [setting, setSetting] = useState(false);
   return (
     <>
-      <header><h1>{votes.length} of {everyone().length} people voted</h1>
-        <p>{r.status === "open" ? `Voting is open until ${longDate(r.deadline)}.` : "Voting is closed."}{waiting.length > 0 && ` Waiting on ${names([...waiting])}.`}</p></header>
-      {r.status === "open" && waiting.length > 0 && <div className="row"><button className="btn primary" onClick={() => void shareText(ask)}>{votes.length ? "Text a reminder" : "Text the link"}</button></div>}
-      <section><h2>Favorites</h2>
-        <ul className="tally">{r.options.map((o) => { const f = favCount(o); return <li key={o} className={topOuts.includes(o) ? "top" : ""}><Art id={o} /><span><b>{outing(o).name}</b>{f.length ? names(f.map((v) => v.person)) : "No votes yet"}</span><strong>{f.length}</strong></li>; })}</ul></section>
-      <section><h2>Dates</h2>
-        <ul className="tally">{r.dates.map((d) => { const f = dateCount(d); return <li key={d} className={topDates.includes(d) ? "top" : ""}><span><b>{longDate(d)}</b>{f.length ? names(f.map((v) => v.person)) : "Nobody yet"}</span><strong>{f.length}</strong></li>; })}</ul></section>
-      {votes.some((v) => v.note) && <section><h2>Notes</h2>{votes.filter((v) => v.note).map((v) => <p key={v.person}><b>{v.person}:</b> {v.note}</p>)}</section>}
-      {posting ? <Post r={r} run={run} busy={busy} option={topOuts[0] ?? ""} date={topDates[0] ?? ""} tie={[topDates.length > 1 && votes.length ? "Dates are tied." : "", topOuts.length > 1 ? "Outings are tied." : ""].filter(Boolean).join(" ")} />
-        : <div className="row"><button className="btn primary" onClick={() => setPosting(true)} disabled={!votes.length}>Pick the winner</button>
-          {r.status === "open" ? <button className="btn" disabled={busy} onClick={() => void run({ action: "close", roundId: r.id }, "Voting is closed.")}>Close voting</button> : <Again r={r} run={run} label="Open voting again" />}</div>}
-      <EnterVote r={r} votes={votes} run={run} busy={busy} />
-      <details><summary>Delete this vote</summary><p>This removes the outing choices and everyone’s answers. It can’t be undone.</p>
-        <button className="btn danger" disabled={busy} onClick={() => void run({ action: "delete", roundId: r.id }, "Vote deleted.")}>Delete it for good</button></details>
+      <header><Steps at={0} /><h1>{answers.length} of {everyone().length} people answered</h1>
+        <p>{r.open ? `Finding a date for ${m} until ${longDate(r.deadline)}.` : `Done collecting dates for ${m}.`}{waiting.length > 0 && ` Waiting on ${names(waiting)}.`}</p></header>
+      {r.open && waiting.length > 0 && <div className="row"><button className="btn primary" onClick={() => void shareText(`Fam Time: are we doing something in ${m}? Tap the dates that work for you by ${shortDate(r.deadline)}: ${link}`)}>{answers.length ? "Text a reminder" : "Text the link"}</button></div>}
+      <section><h2>Dates</h2><DateTally r={r} answers={answers} top={top} /></section>
+      <Notes l={answers} />
+      {setting ? <SetDate r={r} run={run} busy={busy} date={top[0] ?? ""} tied={top.length > 1} />
+        : <div className="row"><button className="btn primary" disabled={!answers.length} onClick={() => setSetting(true)}>Set the date</button>
+          <button className="btn" disabled={busy} onClick={() => void run({ action: "skip", roundId: r.id }, `Skipping ${m}.`)}>Skip {m}</button></div>}
+      {!r.open && <div className="row"><Again r={r} run={run} label="Ask for dates again" /></div>}
+      <Enter key={answers.length} r={r} list={answers} run={run} busy={busy} />
+      <Remove r={r} run={run} busy={busy} />
     </>
   );
 }
 
-function Post({ r, run, busy, option, date, tie }: { r: Round; run: Run; busy: boolean; option: string; date: string; tie: string }) {
-  const [o, setO] = useState(option), [d, setD] = useState(date), [t, setT] = useState(outing(option).meet), [e, setE] = useState(""), [n, setN] = useState("");
-  const list = DINNERS[outing(o).area] ?? [];
+function SetDate({ r, run, busy, date, tied }: { r: Round; run: Run; busy: boolean; date: string; tied: boolean }) {
+  const [d, setD] = useState(date), [opts, setOpts] = useState<string[]>([]), [deadline, setDeadline] = useState(""), [note, setNote] = useState("");
   return (
-    <form className="panel" onSubmit={(x) => { x.preventDefault(); void run({ action: "post", roundId: r.id, option: o, date: d, time: t, dinner: e, note: n }, "Posted. Everyone can see it at the family link."); }}>
-      <h2>Post the plan</h2>{tie && <p className="hint">{tie} You make the call.</p>}
-      <label className="field">Outing<select required value={o} onChange={(x) => { setO(x.currentTarget.value); setT(outing(x.currentTarget.value).meet); setE(""); }}><option value="">Choose one</option>{r.options.map((x) => <option key={x} value={x}>{outing(x).name}</option>)}</select></label>
+    <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action: "setdate", roundId: r.id, date: d, options: opts, deadline, note }, "The date is set and the vote is live. Text the link to everyone.").then((ok) => { if (ok) window.scrollTo({ top: 0 }); }); }}>
+      <h2>Set the date and start the vote</h2>{tied && <p className="hint">Some dates are tied. You make the call.</p>}
       <label className="field">Date<select required value={d} onChange={(x) => setD(x.currentTarget.value)}><option value="">Choose one</option>{r.dates.map((x) => <option key={x} value={x}>{longDate(x)}</option>)}</select></label>
+      <Pick opts={opts} setOpts={setOpts} date={d} />
+      <label className="field">Voting ends<input type="date" required value={deadline} onChange={(e) => setDeadline(e.currentTarget.value)} /></label>
+      <label className="field">Message on the ballot (optional)<textarea rows={2} maxLength={400} value={note} onChange={(e) => setNote(e.currentTarget.value)} /></label>
+      <button className="btn primary" disabled={busy}>Start the vote</button>
+      <p className="hint">Nobody gets a message until you text them the link.</p>
+    </form>
+  );
+}
+
+function Voting({ r, answers, votes, run, busy, link }: { r: Round; answers: Answer[]; votes: Answer[]; run: Run; busy: boolean; link: string }) {
+  const waiting = waitingOn(votes);
+  const favs = (o: string) => votes.filter((v) => v.favorite === o);
+  const top = leaders(r.options, favs);
+  const offers = votes.filter((v) => v.canBook).map((v) => v.person);
+  const cant = answers.filter((v) => !v.dates.includes(r.date)).map((v) => v.person);
+  const [posting, setPosting] = useState(false);
+  return (
+    <>
+      <header><Steps at={1} /><h1>{votes.length} of {everyone().length} people voted</h1>
+        <p>We’re on for {longDate(r.date)}. {r.open ? `Voting is open until ${longDate(r.deadline)}.` : "Voting is closed."}{waiting.length > 0 && ` Waiting on ${names(waiting)}.`}{cant.length > 0 && ` ${names(cant)} can’t make that date.`}</p></header>
+      {r.open && waiting.length > 0 && <div className="row"><button className="btn primary" onClick={() => void shareText(`Fam Time is on for ${longDate(r.date)}! Vote on what we do by ${shortDate(r.deadline)}: ${link}`)}>{votes.length ? "Text a reminder" : "Text the link"}</button></div>}
+      <section><h2>Favorites</h2>
+        <ul className="tally">{r.options.map((o) => { const f = favs(o); return <li key={o} className={top.includes(o) ? "top" : ""}><Art id={o} /><span><b>{outing(o).name}</b>{f.length ? names(f.map((v) => v.person)) : "No votes yet"}</span><strong>{f.length}</strong></li>; })}</ul></section>
+      <section><h2>Who can book it</h2><p>{offers.length ? `${names(offers)} offered to book it.` : "Nobody has offered yet. If nobody does, each house books its own spot."}</p></section>
+      <Notes l={votes} />
+      {posting ? <Post r={r} run={run} busy={busy} option={top[0] ?? ""} offers={offers} tied={top.length > 1} />
+        : <div className="row"><button className="btn primary" onClick={() => setPosting(true)} disabled={!votes.length}>Pick the winner</button>
+          {r.open ? <button className="btn" disabled={busy} onClick={() => void run({ action: "close", roundId: r.id }, "Voting is closed.")}>Close voting</button> : <Again r={r} run={run} label="Open voting again" />}</div>}
+      <Enter key={votes.length} r={r} list={votes} run={run} busy={busy} />
+      <details><summary>Change the date</summary><p>This goes back to finding a date. Everyone’s dates stay, but the votes on what to do are cleared.</p><Again r={r} run={run} label="Go back to dates" action="backtodates" /></details>
+      <Remove r={r} run={run} busy={busy} />
+    </>
+  );
+}
+
+function Post({ r, run, busy, option, offers, tied }: { r: Round; run: Run; busy: boolean; option: string; offers: string[]; tied: boolean }) {
+  const [o, setO] = useState(option), [t, setT] = useState(outing(option).meet), [e, setE] = useState(""), [n, setN] = useState(""), [k, setK] = useState(offers[0] ?? ""), [w, setW] = useState("");
+  const list = DINNERS[outing(o).area] ?? [];
+  const people = everyone().map((x) => <option key={x} value={x}>{x}{offers.includes(x) ? " (offered)" : ""}</option>);
+  return (
+    <form className="panel" onSubmit={(x) => { x.preventDefault(); void run({ action: "post", roundId: r.id, option: o, time: t, dinner: e, note: n, booker: k, treat: w }, "Posted. Everyone can see it at the family link."); }}>
+      <h2>Post the plan</h2>{tied && <p className="hint">Outings are tied. You make the call.</p>}
+      <label className="field">Outing<select required value={o} onChange={(x) => { setO(x.currentTarget.value); setT(outing(x.currentTarget.value).meet); setE(""); }}><option value="">Choose one</option>{r.options.map((x) => <option key={x} value={x}>{outing(x).name}</option>)}</select></label>
       <label className="field">Meet there at<input type="time" required value={t} onChange={(x) => setT(x.currentTarget.value)} /></label>
+      <label className="field">Who’s booking it?<select value={k} onChange={(x) => setK(x.currentTarget.value)}><option value="">Each house books its own</option>{people}</select></label>
+      <label className="field">Who’s paying?<select value={w} onChange={(x) => setW(x.currentTarget.value)}><option value="">Each house covers its own</option>{[...PEOPLE.map(names), ...everyone()].map((x) => <option key={x} value={x}>It’s on {x}</option>)}</select></label>
       <label className="field">Food after (optional)<input maxLength={90} value={e} onChange={(x) => setE(x.currentTarget.value)} /></label>
       {list.length > 0 && <div className="chips">{list.map((x) => <button type="button" key={x} aria-pressed={e === x} onClick={() => setE(e === x ? "" : x)}>{x}</button>)}</div>}
       <label className="field">Note to everyone (optional)<textarea rows={2} maxLength={400} value={n} onChange={(x) => setN(x.currentTarget.value)} /></label>
@@ -119,37 +166,32 @@ function Post({ r, run, busy, option, date, tie }: { r: Round; run: Run; busy: b
   );
 }
 
-function EnterVote({ r, votes, run, busy }: { r: Round; votes: Vote[]; run: Run; busy: boolean }) {
+function Enter({ r, list, run, busy }: { r: Round; list: Answer[]; run: Run; busy: boolean }) {
+  const finding = r.stage === "dates";
   const [h, setH] = useState(""), [f, setF] = useState(""), [d, setD] = useState<string[]>([]);
-  const old = votes.find((v) => v.person === h);
+  const old = list.find((v) => v.person === h);
   return (
-    <details><summary>Enter a vote for someone</summary><p>For when someone just texts you their answer.</p>
-      <form onSubmit={(e) => { e.preventDefault(); void run({ action: "enter", roundId: r.id, person: h, favorite: f, dates: d, note: old?.note ?? "" }, `${h}’s vote is saved.`).then((ok) => { if (ok) { setH(""); setF(""); setD([]); } }); }}>
-        <label className="field">Who<select required value={h} onChange={(e) => { const v = votes.find((x) => x.person === e.currentTarget.value); setH(e.currentTarget.value); setF(v?.favorite ?? ""); setD(v?.dates ?? []); }}><option value="">Choose one</option>{PEOPLE.map((l, i) => <optgroup key={HOUSES[i]} label={HOUSES[i]}>{l.map((x) => <option key={x} value={x}>{x}{votes.some((v) => v.person === x) ? " (voted)" : ""}</option>)}</optgroup>)}</select></label>
-        <label className="field">Favorite<select required value={f} onChange={(e) => setF(e.currentTarget.value)}><option value="">Choose one</option>{r.options.map((x) => <option key={x} value={x}>{outing(x).name}</option>)}</select></label>
-        <div className="dates">{r.dates.map((x) => <label key={x} className="pick"><input type="checkbox" checked={d.includes(x)} onChange={(e) => setD(e.currentTarget.checked ? [...d, x] : d.filter((y) => y !== x))} /><span>{longDate(x)}</span></label>)}</div>
-        <button className="btn primary" disabled={busy}>{old ? "Update vote" : "Save vote"}</button>
-        {old && <button type="button" className="btn" disabled={busy} onClick={() => void run({ action: "unvote", roundId: r.id, person: h }, `${h}’s vote is removed.`).then(() => { setH(""); setF(""); setD([]); })}>Remove vote</button>}
+    <details><summary>Enter an answer for someone</summary><p>For when someone just texts you.</p>
+      <form onSubmit={(e) => { e.preventDefault(); void run({ action: "enter", roundId: r.id, person: h, favorite: f, canBook: old?.canBook ?? false, dates: d, note: old?.note ?? "" }, `${h}’s answer is saved.`).then((ok) => { if (ok) { setH(""); setF(""); setD([]); } }); }}>
+        <label className="field">Who<select required value={h} onChange={(e) => { const v = list.find((x) => x.person === e.currentTarget.value); setH(e.currentTarget.value); setF(v?.favorite ?? ""); setD(v?.dates ?? []); }}><option value="">Choose one</option>{PEOPLE.map((l, i) => <optgroup key={HOUSES[i]} label={HOUSES[i]}>{l.map((x) => <option key={x} value={x}>{x}{list.some((v) => v.person === x) ? " (answered)" : ""}</option>)}</optgroup>)}</select></label>
+        {finding ? <><p className="hint">Leave every date blank if they can’t make it.</p><div className="dates">{r.dates.map((x) => <label key={x} className="pick"><input type="checkbox" checked={d.includes(x)} onChange={(e) => setD(e.currentTarget.checked ? [...d, x] : d.filter((y) => y !== x))} /><span>{longDate(x)}</span></label>)}</div></>
+          : <label className="field">Favorite<select required value={f} onChange={(e) => setF(e.currentTarget.value)}><option value="">Choose one</option>{r.options.map((x) => <option key={x} value={x}>{outing(x).name}</option>)}</select></label>}
+        <button className="btn primary" disabled={busy}>{old ? "Update answer" : "Save answer"}</button>
+        {old && <button type="button" className="btn" disabled={busy} onClick={() => void run({ action: "unvote", roundId: r.id, person: h }, `${h}’s answer is removed.`).then(() => { setH(""); setF(""); setD([]); })}>Remove answer</button>}
       </form></details>
   );
 }
 
-function Again({ r, run, label }: { r: Round; run: Run; label: string }) {
+function Again({ r, run, label, action = "reopen" }: { r: Round; run: Run; label: string; action?: string }) {
   const [on, setOn] = useState(false), [d, setD] = useState("");
   if (!on) return <button className="btn" onClick={() => setOn(true)}>{label}</button>;
-  return <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action: "reopen", roundId: r.id, deadline: d }, "Voting is open again."); }}>
-    <label className="field">New voting deadline<input type="date" required value={d} onChange={(e) => setD(e.currentTarget.value)} /></label><button className="btn primary">Open voting</button></form>;
+  return <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action, roundId: r.id, deadline: d }, "It’s open again."); }}>
+    <label className="field">New deadline<input type="date" required value={d} onChange={(e) => setD(e.currentTarget.value)} /></label><button className="btn primary">Open it</button></form>;
 }
 
-function Create({ run, busy, first }: { run: Run; busy: boolean; first: boolean }) {
-  const [dates, setDates] = useState<string[]>(["", "", ""]);
-  const [opts, setOpts] = useState<string[]>([]);
+function Pick({ opts, setOpts, date }: { opts: string[]; setOpts: (o: string[]) => void; date: string }) {
   const [custom, setCustom] = useState("");
-  const [deadline, setDeadline] = useState("");
-  const [host, setHost] = useState("");
-  const [note, setNote] = useState("");
-  const real = [...new Set(dates.filter(Boolean))].sort();
-  const si = real.length ? seasonIndex(real[0]) : -1;
+  const si = date ? seasonIndex(date) : -1;
   const fit = (s: string) => (si < 0 ? "" : s[si] === "B" ? "Best now" : s[si] === "G" ? "Good now" : "Off season");
   const rank = (s: string) => (si < 0 ? 0 : s[si] === "B" ? 0 : s[si] === "G" ? 1 : 2);
   const toggle = (id: string) => setOpts(opts.includes(id) ? opts.filter((x) => x !== id) : opts.length < 6 ? [...opts, id] : opts);
@@ -159,20 +201,34 @@ function Create({ run, busy, first }: { run: Run; busy: boolean; first: boolean 
     ))}</div></>
   );
   return (
-    <form className="create" onSubmit={(e) => { e.preventDefault(); void run({ action: "create", dates: real, options: opts, deadline, host, note }, "The vote is live. Text the link to everyone.").then((ok) => { if (ok) window.scrollTo({ top: 0 }); }); }}>
-      <header>{first ? <h1>Start a vote</h1> : <h2>Start the next vote</h2>}<p>Three dates and three outings works well.</p></header>
+    <fieldset><legend>Outings to vote on</legend><p className="hint" role="status">{opts.length} picked. Choose 2 to 6. What’s in season is at the top.</p>
+      {opts.filter((x) => x.startsWith("custom:")).map((x) => <p key={x} className="own"><b>{x.slice(7)}</b><button type="button" onClick={() => toggle(x)}>Remove</button></p>)}
+      {group("fam", "Fam Time")}{group("two", "Just The Two of Us")}
+      <div className="add"><label className="field">Something else<input maxLength={80} value={custom} onChange={(e) => setCustom(e.currentTarget.value)} /></label>
+        <button type="button" className="btn" disabled={custom.trim().length < 2 || opts.length >= 6} onClick={() => { toggle("custom:" + custom.trim()); setCustom(""); }}>Add it</button></div></fieldset>
+  );
+}
+
+/** The next twelve months, as 2027-03. */
+const months = () => { const n = new Date(); return Array.from({ length: 12 }, (_, i) => { const d = new Date(n.getFullYear(), n.getMonth() + i, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }); };
+
+function Create({ run, busy, first, last }: { run: Run; busy: boolean; first: boolean; last: string }) {
+  const all = months();
+  const [month, setMonth] = useState(all.find((x) => x > last && x > all[0]) ?? all[1]);
+  const [dates, setDates] = useState<string[]>(["", "", ""]);
+  const [deadline, setDeadline] = useState("");
+  const [note, setNote] = useState("");
+  const real = [...new Set(dates.filter(Boolean))].sort();
+  return (
+    <form className="create" onSubmit={(e) => { e.preventDefault(); void run({ action: "create", month, dates: real, deadline, note }, "It’s live. Text the link to everyone.").then((ok) => { if (ok) window.scrollTo({ top: 0 }); }); }}>
+      <header>{first ? <h1>Are we doing something?</h1> : <h2>Plan the next one</h2>}<p>Start with the date. You’ll choose the outings to vote on once you know what works.</p></header>
+      <label className="field">Month<select value={month} onChange={(e) => setMonth(e.currentTarget.value)}>{all.map((x) => <option key={x} value={x}>{monthName(x)} {x.slice(0, 4)}</option>)}</select></label>
       <fieldset><legend>Possible dates</legend>
         {dates.map((d, i) => <label key={i} className="field"><span className="sr">Date {i + 1}</span><input type="date" value={d} onChange={(e) => setDates(dates.map((x, j) => (j === i ? e.currentTarget.value : x)))} /></label>)}
         {dates.length < 8 && <button type="button" className="btn" onClick={() => setDates([...dates, ""])}>Add another date</button>}</fieldset>
-      <fieldset><legend>Outings to vote on</legend><p className="hint" role="status">{opts.length} picked. Choose 2 to 6.{si < 0 && " Add a date first to see what’s in season."}</p>
-        {opts.filter((x) => x.startsWith("custom:")).map((x) => <p key={x} className="own"><b>{x.slice(7)}</b><button type="button" onClick={() => toggle(x)}>Remove</button></p>)}
-        {group("fam", "Fam Time")}{group("two", "Just The Two of Us")}
-        <div className="add"><label className="field">Something else<input maxLength={80} value={custom} onChange={(e) => setCustom(e.currentTarget.value)} /></label>
-          <button type="button" className="btn" disabled={custom.trim().length < 2 || opts.length >= 6} onClick={() => { toggle("custom:" + custom.trim()); setCustom(""); }}>Add it</button></div></fieldset>
-      <label className="field">Voting ends<input type="date" required value={deadline} onChange={(e) => setDeadline(e.currentTarget.value)} /></label>
-      <label className="field">Who’s hosting? (optional)<select value={host} onChange={(e) => setHost(e.currentTarget.value)}><option value="">Nobody yet</option>{HOUSES.map((h) => <option key={h}>{h}</option>)}</select></label>
-      <label className="field">Message on the ballot (optional)<textarea rows={2} maxLength={400} value={note} onChange={(e) => setNote(e.currentTarget.value)} /></label>
-      <button className="btn primary" disabled={busy}>Start the vote</button>
+      <label className="field">Answer by<input type="date" required value={deadline} onChange={(e) => setDeadline(e.currentTarget.value)} /></label>
+      <label className="field">Message to everyone (optional)<textarea rows={2} maxLength={400} value={note} onChange={(e) => setNote(e.currentTarget.value)} /></label>
+      <button className="btn primary" disabled={busy || !real.length}>Ask the family</button>
       <p className="hint">Nobody gets a message until you text them the link.</p>
     </form>
   );

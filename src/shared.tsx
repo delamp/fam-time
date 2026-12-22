@@ -36,7 +36,12 @@ export function calendarUrl(r: Result) {
   const day = r.date.replace(/-/g, ""), h = Number(r.time.slice(0, 2)), end = String(Math.min(h + 3, 23)).padStart(2, "0") + r.time.slice(3);
   return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: `Fam Time: ${x.name}`, dates: `${day}T${r.time.replace(":", "")}00/${day}T${end}00`, ctz: "America/New_York", location: where, details: r.dinner ? `Food after: ${r.dinner}` : "" })}`;
 }
-export const resultText = (r: Result) => `Fam Time is set! ${outing(r.option).name}, ${longDate(r.date)} at ${clock(r.time)}.${r.dinner ? ` Food after at ${r.dinner}.` : ""}`;
+export const resultText = (r: Result) => `Fam Time is set! ${outing(r.option).name}, ${longDate(r.date)} at ${clock(r.time)}.${r.dinner ? ` Food after at ${r.dinner}.` : ""}${r.booker ? ` ${r.booker} is booking it.` : " Each house books its own spot."}${r.treat ? ` It’s on ${r.treat}.` : ""}`;
+
+const STEPS = ["Find the date", "Take a vote", "Get it booked"];
+export const Steps = ({ at }: { at: number }) => (
+  <ol className="steps">{STEPS.map((t, i) => <li key={t} className={i < at ? "past-step" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}>{t}</li>)}</ol>
+);
 
 export function ResultCard({ r }: { r: Result }) {
   const x = outing(r.option);
@@ -48,6 +53,8 @@ export function ResultCard({ r }: { r: Result }) {
         <p className="when">{longDate(r.date)}, {clock(r.time)}</p>
         {x.place && <p>{x.url ? <a href={x.url} target="_blank" rel="noreferrer">{x.place}</a> : x.place}</p>}
         {r.dinner && <p>Food after: <b>{r.dinner}</b></p>}
+        {(r.booker || r.treat) && <p>{r.booker && <><b>{r.booker}</b> is booking it. </>}{r.treat && <>It’s on <b>{r.treat}</b>.</>}</p>}
+        {!r.booker && <p>Each house books its own spot.</p>}
         {r.note && <p className="note">{r.note}</p>}
         {drives(r.option).length > 0 && (
           <><h2>Leave home by</h2>
