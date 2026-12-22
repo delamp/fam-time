@@ -2,6 +2,7 @@
  * Fam Time: saves votes and plans to this Google Sheet.
  * Nothing secret is in this file. The family code and passcode are kept in this
  * script's own private settings (Project Settings > Script Properties).
+ * @OnlyCurrentDoc
  */
 var APP_URL = 'https://delamp.github.io/fam-time/';
 var ZONE = 'America/New_York';
