@@ -32,16 +32,16 @@ const o = (
 ): Outing => ({ group, id, name, place, url, lead, best, io, cost, kid, seasons, meet, area });
 
 export const OUTINGS: Outing[] = [
-  o("fam", "farm", "Pettit Creek Farms", "337 Cassville Rd, Cartersville", "https://pettitcreekfarms.com", "Camels, zebras, kangaroos and a giraffe.", "Spring", "Outdoors", "About $32 for two", "Great with a toddler", "GBG-", "10:40", "Cartersville"),
-  o("fam", "lake", "Lake Allatoona", "Holiday Harbor Marina, Acworth", "https://www.holidayharbormarina.com/boat-rentals", "Half a day on a pontoon, all four houses on one boat.", "Late spring, early fall", "Outdoors", "About $95 a house", "Toddlers need a life jacket", "-BGB", "10:00", "Acworth"),
-  o("fam", "garden", "Smith-Gilbert Gardens", "2382 Pine Mountain Rd, Kennesaw", "https://www.smithgilbertgardens.com", "A house full of butterflies and 17 acres of garden.", "Early summer", "Outdoors", "About $26 for two", "Great with a toddler", "-GB-", "09:30", "Kennesaw"),
-  o("fam", "putting", "Painted Pickle", "279 Ottley Dr NE, Atlanta", "https://paintedpickle.com", "Mini golf, pickleball and a full kitchen.", "Summer", "Mostly indoors", "$20 for two, golf only", "Good with a toddler", "G-B-", "10:00", "Midtown"),
-  o("fam", "minigolf", "Outrageous Mini Golf", "3736 Atlanta Hwy, Hiram", "https://www.omgminigolf.com/", "Two black-light courses and an arcade.", "Fall", "Indoors", "About $22 to $38 for two", "Good with a toddler, but dark", "G--B", "11:00", "Dallas and Hiram"),
-  o("fam", "bowling", "Stars and Strikes", "2400 Hiram Acworth Hwy, Dallas", "https://starsandstrikes.com/locations/dallas-ga/", "Bowling, a big arcade and laser tag.", "Winter", "Indoors", "About $25 to $60 for two", "Good with a toddler", "B-GG", "10:00", "Dallas and Hiram"),
+  o("fam", "farm", "Pettit Creek Farms", "337 Cassville Rd, Cartersville", "https://pettitcreekfarms.com", "Camels, zebras, kangaroos and a giraffe.", "Spring", "Outdoors", "About $32 for two", "Great with a toddler", "GBG-", "13:40", "Cartersville"),
+  o("fam", "lake", "Lake Allatoona", "Holiday Harbor Marina, Acworth", "https://www.holidayharbormarina.com/boat-rentals", "Half a day on a pontoon, all four houses on one boat.", "Late spring, early fall", "Outdoors", "About $95 a house", "Toddlers need a life jacket", "-BGB", "12:45", "Acworth"),
+  o("fam", "garden", "Smith-Gilbert Gardens", "2382 Pine Mountain Rd, Kennesaw", "https://www.smithgilbertgardens.com", "A house full of butterflies and 17 acres of garden.", "Early summer", "Outdoors", "About $26 for two", "Great with a toddler", "-GB-", "13:30", "Kennesaw"),
+  o("fam", "putting", "Painted Pickle", "279 Ottley Dr NE, Atlanta", "https://paintedpickle.com", "Mini golf, pickleball and a full kitchen.", "Summer", "Mostly indoors", "$20 for two, golf only", "Good with a toddler", "G-B-", "15:00", "Midtown"),
+  o("fam", "minigolf", "Outrageous Mini Golf", "3736 Atlanta Hwy, Hiram", "https://www.omgminigolf.com/", "Two black-light courses and an arcade.", "Fall", "Indoors", "About $22 to $38 for two", "Good with a toddler, but dark", "G--B", "15:30", "Dallas and Hiram"),
+  o("fam", "bowling", "Stars and Strikes", "2400 Hiram Acworth Hwy, Dallas", "https://starsandstrikes.com/locations/dallas-ga/", "Bowling, a big arcade and laser tag.", "Winter", "Indoors", "About $25 to $60 for two", "Good with a toddler", "B-GG", "15:00", "Dallas and Hiram"),
   o("fam", "pottery", "Just Kiln’ Time", "27 Atlanta St SE, Marietta", "https://www.justkilntime.com/", "Paint a mug or a very small handprint.", "Fall", "Indoors", "About $40 to $80 for two", "Great with a toddler", "G--B", "15:30", "Marietta Square"),
   o("fam", "painting", "Muse Paintbar", "925 Battery Ave SE, The Battery", "https://www.musepaintbar.com/", "One artist, one picture, very different results.", "Winter", "Indoors", "About $70 to $100 for two", "Better at 5 and up", "B--G", "14:15", "The Battery"),
-  o("fam", "trains", "Southern Museum", "2829 Cherokee St, Kennesaw", "https://www.southernmuseum.org/", "Real trains and a hands-on play area.", "Winter", "Indoors", "$20 for two", "Great with a toddler", "B-G-", "10:00", "Kennesaw"),
-  o("fam", "fossils", "Tellus Science Museum", "100 Tellus Dr, Cartersville", "https://tellusmuseum.org/visit/visitor-information/", "Dinosaurs overhead, fossils to dig, gems to pan.", "Summer", "Indoors", "$40 for two", "Great with a toddler", "G-B-", "10:00", "Cartersville"),
+  o("fam", "trains", "Southern Museum", "2829 Cherokee St, Kennesaw", "https://www.southernmuseum.org/", "Real trains and a hands-on play area.", "Winter", "Indoors", "$20 for two", "Great with a toddler", "B-G-", "14:15", "Kennesaw"),
+  o("fam", "fossils", "Tellus Science Museum", "100 Tellus Dr, Cartersville", "https://tellusmuseum.org/visit/visitor-information/", "Dinosaurs overhead, fossils to dig, gems to pan.", "Summer", "Indoors", "$40 for two", "Great with a toddler", "G-B-", "13:30", "Cartersville"),
   o("fam", "skydive", "iFLY", "2778 Cobb Pkwy SE, near The Battery", "https://www.iflyworld.com/", "A short lesson, then you’re floating.", "Any season", "Indoors", "About $150 to $210 for two", "Must be 3 to fly", "GGGG", "15:45", "The Battery"),
   o("two", "cosm", "Cosm", "85 Centennial Olympic Park Dr NW", "https://www.cosm.com/atlanta", "A live game or film on an 87-foot dome.", "Fall and winter", "Indoors", "Varies by show", "Better for grown-ups", "BG-B", "18:30", "Downtown Atlanta"),
   o("two", "racing", "F1 Arcade", "1115 Howell Mill Rd, West Midtown", "https://f1arcade.com/us/atlanta", "Full-motion racing simulators.", "Any season", "Indoors", "About $40 for two", "Better for grown-ups, 21 and up after 9:00 pm", "GGGG", "18:30", "West Midtown"),
@@ -74,7 +74,7 @@ export function outing(id: string): Outing {
   const f = OUTINGS.find((x) => x.id === id);
   if (f) return f;
   const name = id.startsWith("custom:") ? id.slice(7) : id;
-  return { id, name, place: "", lead: "", url: "", best: "", io: "", cost: "", kid: "", seasons: "", meet: "11:00", area: "", group: "custom" };
+  return { id, name, place: "", lead: "", url: "", best: "", io: "", cost: "", kid: "", seasons: "", meet: "14:00", area: "", group: "custom" };
 }
 
 export const seasonIndex = (iso: string) => {
