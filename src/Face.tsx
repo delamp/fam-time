@@ -1,4 +1,5 @@
-import { everyone } from "./data";
+import { everyone, faceOf, lookNow } from "./data";
+import { HEADS, type Look } from "./Heads";
 
 // Eight animal faces, in the same order as the people list. Names stay out of this public file.
 const K = "#15182b", W = "#fff", eyes = (y: number, gap = 9, c = K) => <g fill={c}><circle cx={32 - gap} cy={y} r="3.200" /><circle cx={32 + gap} cy={y} r="3.200" /><g fill={W}><circle cx={33 - gap} cy={y - 1} r="1" /><circle cx={33 + gap} cy={y - 1} r="1" /></g></g>;
@@ -14,8 +15,25 @@ const FACES = [
   /* panda */ <><rect width="64" height="64" fill="#2f9e86" /><g fill={K}><circle cx="15" cy="18" r="8" /><circle cx="49" cy="18" r="8" /></g><circle cx="32" cy="35" r="21" fill={W} /><g fill={K}><ellipse cx="22.500" cy="33" rx="6" ry="7.500" transform="rotate(25 22.500 33)" /><ellipse cx="41.500" cy="33" rx="6" ry="7.500" transform="rotate(-25 41.500 33)" /></g>{eyes(32.500, 9, "#fff")}<g fill={K}><circle cx="23.500" cy="32.500" r="1.700" /><circle cx="40.500" cy="32.500" r="1.700" /><ellipse cx="32" cy="41" rx="3.500" ry="2.500" /></g>{smile(44.500)}</>,
   /* cat */ <><rect width="64" height="64" fill="#c9b8f2" /><path d="M12 9 28 20 13 34zM52 9 36 20 51 34z" fill={K} /><path d="M16 16 24 21 16.500 28zM48 16 40 21 47.500 28z" fill="#ffb9cf" /><ellipse cx="32" cy="36" rx="21" ry="18.500" fill={K} /><g fill="#ffe08a"><ellipse cx="22.500" cy="34" rx="5" ry="5.500" /><ellipse cx="41.500" cy="34" rx="5" ry="5.500" /></g><g fill={K}><ellipse cx="22.500" cy="34" rx="2" ry="4.500" /><ellipse cx="41.500" cy="34" rx="2" ry="4.500" /></g><path d="M29.500 40h5L32 43z" fill="#ffb9cf" />{smile(44, "#fff")}<path d="M5 37l9 2M5 44l9-1M59 37l-9 2M59 44l-9-1" stroke={W} strokeWidth="1.600" strokeLinecap="round" /></>,
 ];
-export function Face({ who, big }: { who: string; big?: boolean }) {
-  const i = everyone().indexOf(who);
-  return i < 0 ? null : <svg className={big ? "face big" : "face"} viewBox="0 0 64 64" aria-hidden="true">{FACES[i % FACES.length]}</svg>;
+const ANIMALS = ["Lion", "Fox", "Bear", "Bunny", "Owl", "Penguin", "Panda", "Cat"];
+// Animals dress up too: a little hat for Christmas and a scarf for winter.
+const DRESS: Record<Look, preact.ComponentChildren> = {
+  base: null,
+  christmas: <g transform="translate(9.500 2) scale(.44) rotate(-5 50 30)"><path d="M27 30Q31 7 53 7 75 8 82 27 74 20 67 21 72 25 73 30Z" fill="#d92f1f" stroke="#fff" strokeWidth="3" /><rect x="22" y="26" width="56" height="13" rx="6" fill="#fff" /><circle cx="83" cy="30" r="8" fill="#fff" /></g>,
+  winter: <g><path d="M8 52Q32 64 56 52L58 61Q32 73 6 61Z" fill="#d92f1f" /><path d="M14 55l-2 9M24 58l-1 8M40 58l1 8M50 55l2 9" stroke="#fff" strokeWidth="2.500" /></g>,
+};
+/** Every icon there is. The person who manages Fam Time decides which ones are on the list. */
+export const ICONS: { id: string; name: string; box: number; draw: (l: Look) => preact.ComponentChildren }[] = [
+  ...HEADS.map((h) => ({ ...h, box: 100 })),
+  ...FACES.map((f, i) => ({ id: `a${i + 1}`, name: ANIMALS[i], box: 64, draw: (l: Look) => <>{f}{DRESS[l]}</> })),
+];
+export function Icon({ id, big }: { id: string; big?: boolean }) {
+  const x = ICONS.find((y) => y.id === id);
+  return x ? <svg className={big ? "face big" : "face"} viewBox={`0 0 ${x.box} ${x.box}`} aria-hidden="true">{x.draw(lookNow())}</svg> : null;
 }
+export const Face = ({ who, big }: { who: string; big?: boolean }) => (everyone().includes(who) ? <Icon id={faceOf(who)} big={big} /> : null);
 export const Faces = ({ l }: { l: string[] }) => (l.length ? <span className="faces">{l.map((p) => <Face key={p} who={p} />)}</span> : null);
+/** A grid of icons to choose from. */
+export const IconGrid = ({ ids, on, off, onPick }: { ids: string[]; on: (id: string) => boolean; off?: (id: string) => string; onPick: (id: string) => void }) => (
+  <div className="icons">{ICONS.filter((x) => ids.includes(x.id)).map((x) => { const why = off?.(x.id) ?? ""; return <button key={x.id} type="button" aria-pressed={on(x.id)} disabled={!!why} aria-label={x.name + (why ? `, ${why}` : "")} onClick={() => onPick(x.id)}><Icon id={x.id} /><small>{why || x.name}</small></button>; })}</div>
+);

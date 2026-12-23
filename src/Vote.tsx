@@ -1,8 +1,8 @@
 import { Calendar } from "./Cal";
 import { Install, Welcome, canInstall } from "./Install";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HOUSES, drives, everyone, homeOf, longDate, monthName, outing, shortDate, type FamilyState, type Round } from "./data";
-import { Face, Faces } from "./Face";
+import { HOUSES, decided, drives, everyone, style, wearer, faceOf, homeOf, longDate, monthName, outing, shortDate, type FamilyState, type Round } from "./data";
+import { Face, Faces, ICONS, IconGrid } from "./Face";
 import { Art } from "./Art";
 import { ApiError, Loading, ResultCard, Steps, api, changeCount, hush, names, shareText, standalone, store, useAct } from "./shared";
 
@@ -75,9 +75,22 @@ export function VotePage({ code: linkCode }: { code?: string }) {
         </section>
       )}
       <Install />
-      <p className="hint as"><Face who={state.me} /><span>You’re signed in as {state.me}. Not {state.me}? Open your own link instead.</span></p>
+      <MyIcon me={state.me} code={code} onState={setState} />
+      <p className="hint">You’re signed in as {state.me}. Not {state.me}? Open your own link instead.</p>
       {store.get("fam-token") && <a className="btn" href="#admin">Manage votes</a>}
     </main>
+  );
+}
+
+/** Swap your icon for any free one on the list. */
+function MyIcon({ me, code, onState }: { me: string; code: string; onState: (s: FamilyState) => void }) {
+  const [open, setOpen] = useState(false), { busy, act } = useAct();
+  const pick = (id: string) => void act("Changing your icon…", async () => { onState(await api<FamilyState>({ action: "face", code, face: id })); setOpen(false); return "That’s you now."; });
+  return (
+    <section className="myicon" inert={busy} aria-busy={busy}>
+      <div className="as"><Face who={me} /><button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Keep this one" : "Change my icon"}</button></div>
+      {open && <IconGrid ids={ICONS.map((x) => x.id).filter((x) => !style().hidden.includes(x) || faceOf(me) === x)} on={(x) => faceOf(me) === x} off={(x) => { const w = wearer(x); return w && w !== me ? w : ""; }} onPick={pick} />}
+    </section>
   );
 }
 
@@ -88,14 +101,14 @@ function Current({ state, code, onState, onCal }: { state: FamilyState; code: st
   const m = monthName(r.month);
   if (r.stage === "skipped") return <section className="quiet"><h1>We’re skipping {m}</h1><p>You’ll get a text when it’s time to find the next date.</p><button className="btn" onClick={onCal}>Mark my free days</button></section>;
   if (!r.open) return (
-    <section className="quiet"><Steps at={r.stage === "dates" ? 0 : 1} /><h1>{r.stage === "dates" ? "We’re settling on a date" : "Voting has closed"}</h1>
-      <p>{state.voted.length} of {everyone().length} people answered. {r.stage === "dates" ? "The vote opens here once the date is set." : `The plan for ${longDate(r.date)} will show up here.`}</p></section>
+    <section className="quiet"><Steps at={r.stage === "dates" ? 0 : 1} skip={!!decided(r)} /><h1>{r.stage === "dates" ? "We’re settling on a date" : "Voting has closed"}</h1>
+      <p>{state.voted.length} of {everyone().length} people answered. {r.stage === "dates" ? (decided(r) ? "The plan will show up here soon." : "The vote opens here once the date is set.") : `The plan for ${longDate(r.date)} will show up here.`}</p></section>
   );
   return <Ballot key={r.id + r.stage} r={r} state={state} code={code} onState={onState} />;
 }
 
 function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; code: string; onState: (s: FamilyState) => void }) {
-  const finding = r.stage === "dates", m = monthName(r.month);
+  const finding = r.stage === "dates", m = monthName(r.month), set = finding ? decided(r) : "";
   const me = state.me, mine = state.mine, key = `fam-${r.stage}-${r.id}-${me}`;
   // Days they already marked free on the calendar start out ticked.
   const marked = finding ? r.dates.filter((x) => state.free.some((f) => f.person === me && x.startsWith(f.month) && f.days.includes(Number(x.slice(8))))) : [];
@@ -134,12 +147,12 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
     const line = finding ? (d.dates.length ? `${me} can make ${days}.` : `${me} can’t make ${m}.`) : `${me} voted for ${outing(d.favorite).name}.${d.canBook ? " I can book it." : ""}`;
     return (
       <section className="done">
-        <Steps at={finding ? 0 : 1} />
+        <Steps at={finding ? 0 : 1} skip={!!set} />
         <Face who={me} big /><h1 ref={top} tabIndex={-1}><i className="tick" aria-hidden="true">✓</i>Got it, {me}</h1>
         {finding ? <p className="when-mine"><b>{days}</b></p> : <div className="mine"><Art id={d.favorite} /><div><b>{outing(d.favorite).name}</b><span>{d.canBook ? "You offered to book it" : longDate(r.date)}</span></div></div>}
         {mine && <p className="hint">Saved {new Date(mine.at).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}. You don’t need to send it again.</p>}
         <Faces l={everyone().filter((p) => state.voted.includes(p))} />
-        <p>{waiting.length ? `Still waiting on ${names([...waiting])}.` : "Everyone has answered."} {finding ? "Once we have a date, you’ll vote on what to do right here." : "The plan will show up right here."}</p>
+        <p>{waiting.length ? `Still waiting on ${names([...waiting])}.` : "Everyone has answered."} {finding && !set ? "Once we have a date, you’ll vote on what to do right here." : "The plan will show up right here."}</p>
         <button className="btn" onClick={() => setEditing(true)}>Change my answer</button>
         <button className="btn" onClick={() => void shareText(line)}>Text it to the family</button>
       </section>
@@ -148,7 +161,7 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
   const at = homeOf(me);
   return (
     <form className="ballot" inert={busy} aria-busy={busy} onSubmit={(e) => { e.preventDefault(); void send(); }}>
-      <header><Steps at={finding ? 0 : 1} /><Face who={me} big /><h1>{finding ? `${me}, are we on for ${m}?` : `${me}, what should we do?`}</h1><p>{finding ? `Answer by ${longDate(r.deadline)}. Once we have a date, we’ll vote on what to do.` : `We’re on for ${longDate(r.date)}. Vote by ${longDate(r.deadline)}. One vote each.`}</p>{r.note && <p className="note">{r.note}</p>}</header>
+      <header><Steps at={finding ? 0 : 1} skip={!!set} /><Face who={me} big /><h1>{finding ? `${me}, are we on for ${m}?` : `${me}, what should we do?`}</h1><p>{finding ? `Answer by ${longDate(r.deadline)}.${set ? "" : " Once we have a date, we’ll vote on what to do."}` : `We’re on for ${longDate(r.date)}. Vote by ${longDate(r.deadline)}. One vote each.`}</p>{r.note && <p className="note">{r.note}</p>}{set && <Going id={set} />}</header>
       {!finding && <fieldset id="what"><legend>Your favorite</legend>
         <div className="cards">{r.options.map((id) => { const x = outing(id); return (
           <div key={id} className={"card" + (d.favorite === id ? " on" : "")}>
@@ -175,4 +188,10 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
       </div>
     </form>
   );
+}
+
+/** What we're doing, when it's already decided. */
+export function Going({ id }: { id: string }) {
+  const x = outing(id);
+  return <div className="going"><Art id={id} /><div><b>{x.name}</b>{x.lead && <span>{x.lead}</span>}{x.cost && <span>{x.cost}</span>}</div></div>;
 }

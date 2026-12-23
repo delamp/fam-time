@@ -8,6 +8,17 @@ export const homeOf = (person: string) => PEOPLE.findIndex((l) => l.includes(per
 let DRIVES: Record<string, number[]> = {};
 export function setHouses(houses: string[], people: string[][], drives: Record<string, number[]>) { HOUSES = houses; PEOPLE = people; DRIVES = drives; }
 
+/** Who wears which icon, and how the icons are dressed. The script sends both. */
+export type Style = { season: "auto" | "base" | "christmas" | "winter"; hidden: string[] };
+let FACES: Record<string, string> = {}, STYLE: Style = { season: "auto", hidden: [] };
+export function setFaces(f: Record<string, string>, s?: Style) { FACES = f; if (s) STYLE = s; }
+export const faceOf = (person: string) => FACES[person] ?? `a${everyone().indexOf(person) + 1}`;
+export const wearer = (id: string) => everyone().find((p) => faceOf(p) === id) ?? "";
+export const style = () => STYLE;
+/** Christmas hats in December, winter hats in January and February, and no hats after that. */
+export const seasonLook = (month = new Date().getMonth()) => (month === 11 ? "christmas" as const : month < 2 ? "winter" as const : "base" as const);
+export const lookNow = () => (STYLE.season === "auto" ? seasonLook() : STYLE.season);
+
 export type Outing = {
   id: string;
   name: string;
@@ -105,7 +116,9 @@ export type Round = {
   deadline: string; dates: string[]; date: string; options: string[]; result: Result | null; createdAt: number;
 };
 export type FamilyState = { me: string; round: Round | null; voted: string[]; mine: Answer | null; past: Result[]; free: Free[] };
-export type AdminState = { round: Round | null; answers: Answer[]; votes: Answer[]; past: Result[]; free: Free[]; links: PersonLink[] };
+export type AdminState = { round: Round | null; answers: Answer[]; votes: Answer[]; past: Result[]; free: Free[]; links: PersonLink[]; first?: { outing: string; note: string; treat: string } | null };
+/** One outing on the list means it's already decided, so there's nothing to vote on. */
+export const decided = (r: Round) => (r.options.length === 1 ? r.options[0] : "");
 
 export const iso = (month: string, day: number) => `${month}-${String(day).padStart(2, "0")}`;
 export const thisMonth = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; };

@@ -10,6 +10,7 @@ var ZONE = 'America/New_York';
 var HOUSES = [];
 var PEOPLE = [];
 var DRIVES = {};
+var FIRST = null;
 var TABS = {
   Rounds: ['id', 'created', 'month', 'stage', 'closed', 'deadline', 'dates', 'date', 'options', 'note', 'result'],
   Dates: ['round', 'person', 'dates', 'note', 'device', 'updated'],
@@ -61,7 +62,7 @@ function doPost(e) {
 function handle_(b) {
   if (b.action === 'state') { var p = who_(b.code); seen_(p, b.app === true); return familyState_(p); }
   if (b.action === 'login') { return login_(b.pass); }
-  if (b.action !== 'dates' && b.action !== 'vote' && b.action !== 'free' && b.action !== 'setup') {
+  if (b.action !== 'dates' && b.action !== 'vote' && b.action !== 'free' && b.action !== 'face' && b.action !== 'setup') {
     needAdmin_(b.t);
     if (b.action === 'admin') return adminState_();
   }
@@ -79,7 +80,7 @@ function handle_(b) {
 }
 
 function again_(b) {
-  if (b.action === 'dates' || b.action === 'vote' || b.action === 'free') return familyState_(who_(b.code));
+  if (b.action === 'dates' || b.action === 'vote' || b.action === 'free' || b.action === 'face') return familyState_(who_(b.code));
   return b.action === 'setup' || b.action === 'passcode' ? withToken_() : adminState_();
 }
 function change_(b) {
@@ -103,6 +104,25 @@ function change_(b) {
       var row = rows_('Free').filter(function (o) { return o.person === who && o.month === b.month; })[0], vals = [who, b.month, JSON.stringify(days), Date.now()];
       if (row) put_(tab_('Free'), row._row, 1, vals); else append_('Free', vals);
       return familyState_(who);
+    case 'face':
+      var mine = who_(b.code), worn = faces_(), want = text_(b.face, 4);
+      if (!/^[ah][1-9]\d?$/.test(want) || (style_().hidden.indexOf(want) >= 0 && worn[mine] !== want)) throw oops_('That icon isn’t on the list anymore. Pick another one.');
+      Object.keys(worn).forEach(function (p) { if (p !== mine && worn[p] === want) throw oops_(p + ' has that one. Pick another one.'); });
+      worn[mine] = want;
+      props_().setProperty('faces', JSON.stringify(worn));
+      return familyState_(mine);
+    case 'setface':
+      var wear = faces_(), id = text_(b.face, 4);
+      if (!known_(b.person) || !/^[ah][1-9]\d?$/.test(id)) throw oops_('Pick an icon.');
+      // If someone else has it, the two of them trade.
+      Object.keys(wear).forEach(function (p) { if (p !== b.person && wear[p] === id) wear[p] = wear[b.person]; });
+      wear[b.person] = id;
+      props_().setProperty('faces', JSON.stringify(wear));
+      break;
+    case 'look':
+      if (['auto', 'base', 'christmas', 'winter'].indexOf(b.season) < 0) throw oops_('Pick the hats.');
+      props_().setProperty('style', JSON.stringify({ season: b.season, hidden: unique_(list_(b.hidden).filter(function (x) { return /^[ah][1-9]\d?$/.test(x); })) }));
+      break;
     case 'setup':
       var s = JSON.parse(props_().getProperty('setup') || 'null');
       if (!s || s.until < Date.now() || s.hash !== sha_(text_(b.key, 60))) throw oops_('That setup link was already used or has expired. Get a new one from the Fam Time menu in your Google Sheet.', 'used');
@@ -118,13 +138,15 @@ function change_(b) {
       var dates = unique_(list_(b.dates).filter(isDate_)).sort();
       if (dates.length < 1 || dates.length > 8) throw oops_('Add 1 to 8 dates.');
       deadline_(b.deadline, dates[0]);
-      append_('Rounds', [Utilities.getUuid(), String(Date.now()), b.month, 'dates', '', b.deadline, JSON.stringify(dates), '', '[]', text_(b.note, 400), '']);
+      // One outing here means it's already decided, so there's no vote.
+      var known = options_(b.pick ? [b.pick] : []);
+      append_('Rounds', [Utilities.getUuid(), String(Date.now()), b.month, 'dates', '', b.deadline, JSON.stringify(dates), '', JSON.stringify(known), text_(b.note, 400), '']);
       break;
     case 'setdate':
       r = round_(b.roundId);
       if (r.stage !== 'dates') throw oops_('The date is already set.');
       if (r.dates.indexOf(b.date) < 0) throw oops_('Pick the date.');
-      var options = unique_(list_(b.options).map(function (x) { return text_(x, 90); })).filter(function (x) { return /^[a-z]{3,12}$/.test(x) || (/^custom:/.test(x) && x.length > 8); });
+      var options = options_(b.options);
       if (options.length < 2 || options.length > 6) throw oops_('Pick 2 to 6 outings.');
       deadline_(b.deadline, b.date);
       setRound_(r, { stage: 'vote', closed: '', date: b.date, options: JSON.stringify(options), deadline: b.deadline, note: text_(b.note, 400) });
@@ -133,8 +155,9 @@ function change_(b) {
     case 'close': r = round_(b.roundId); if (r.open) setRound_(r, { closed: 'yes' }); break;
     case 'reopen':
       r = round_(b.roundId);
-      deadline_(b.deadline, r.stage === 'dates' || r.stage === 'skipped' ? '' : r.date);
-      setRound_(r, { stage: r.stage === 'posted' ? 'vote' : r.stage === 'skipped' ? 'dates' : r.stage, closed: '', deadline: b.deadline, result: '' });
+      var only = r.options.length === 1;
+      deadline_(b.deadline, r.stage === 'dates' || r.stage === 'skipped' || only ? '' : r.date);
+      setRound_(r, { stage: r.stage === 'posted' ? (only ? 'dates' : 'vote') : r.stage === 'skipped' ? 'dates' : r.stage, closed: '', deadline: b.deadline, result: '' });
       break;
     case 'backtodates':
       r = round_(b.roundId);
@@ -155,12 +178,15 @@ function change_(b) {
     case 'unvote': r = round_(b.roundId); removeRows_(tabFor_(r), function (x) { return x.round === r.id && x.person === b.person; }); break;
     case 'post':
       r = round_(b.roundId);
-      if (r.stage !== 'vote') throw oops_('Set the date first.');
+      var one = r.stage === 'dates' && r.options.length === 1;
+      if (r.stage !== 'vote' && !one) throw oops_('Set the date first.');
+      if (one && r.dates.indexOf(b.date) < 0) throw oops_('Pick the date.');
+      var day = one ? b.date : r.date;
       var option = text_(b.option, 120);
       if (r.options.indexOf(option) < 0) throw oops_('Pick the outing.');
       if (!/^\d\d:\d\d$/.test(b.time || '')) throw oops_('Set the meeting time.');
-      setRound_(r, { stage: 'posted', closed: 'yes', result: JSON.stringify({
-        option: option, date: r.date, time: b.time, dinner: text_(b.dinner, 90), note: text_(b.note, 400),
+      setRound_(r, { stage: 'posted', closed: 'yes', date: day, result: JSON.stringify({
+        option: option, date: day, time: b.time, dinner: text_(b.dinner, 90), note: text_(b.note, 400),
         booker: known_(b.booker) ? b.booker : '', treat: text_(b.treat, 60)
       }) });
       break;
@@ -184,7 +210,7 @@ function change_(b) {
 function familyState_(me) {
   var all = rounds_(), r = all[0] || null, got = r ? answers_(r) : [], mine = got.filter(function (v) { return v.person === me; })[0];
   return {
-    houses: HOUSES, people: PEOPLE, drives: DRIVES, me: me,
+    houses: HOUSES, people: PEOPLE, drives: DRIVES, faces: faces_(), style: style_(), me: me,
     round: r,
     voted: got.map(function (v) { return v.person; }),
     mine: mine ? show_(mine) : null,
@@ -201,7 +227,8 @@ function free_() {
 function adminState_() {
   var all = rounds_(), r = all[0] || null, codes = codes_(), props = props_().getProperties();
   return {
-    houses: HOUSES, people: PEOPLE, drives: DRIVES,
+    houses: HOUSES, people: PEOPLE, drives: DRIVES, faces: faces_(), style: style_(),
+    first: all.length < 2 ? FIRST : null,
     round: r,
     answers: r ? answers_(r, 'Dates').map(show_) : [],
     votes: r ? answers_(r, 'Votes').map(show_) : [],
@@ -267,6 +294,14 @@ function save_(r, v, device) {
   var row = TABS[name].map(function (c) { return v[c]; });
   if (old) put_(tab_(name), old._row, 1, row); else append_(name, row);
 }
+function options_(l) { return unique_(list_(l).map(function (x) { return text_(x, 90); })).filter(function (x) { return /^[a-z]{3,12}$/.test(x) || (/^custom:/.test(x) && x.length > 8); }); }
+/** Who wears which icon. Everyone starts with their own animal. */
+function faces_() {
+  var saved = JSON.parse(props_().getProperty('faces') || '{}'), out = {}, n = 0;
+  PEOPLE.forEach(function (l) { l.forEach(function (p) { n++; out[p] = saved[p] || 'a' + n; }); });
+  return out;
+}
+function style_() { return JSON.parse(props_().getProperty('style') || '{"season":"auto","hidden":[]}'); }
 function known_(person) { return PEOPLE.some(function (l) { return l.indexOf(person) >= 0; }); }
 function clean_(r, b) {
   if (!known_(b.person)) throw oops_('Pick your name.');

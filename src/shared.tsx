@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { HOUSES, clock, drives, longDate, outing, setHouses, type Result } from "./data";
+import { HOUSES, clock, drives, longDate, outing, setFaces, setHouses, type Result, type Style } from "./data";
 import { Art } from "./Art";
 
 // The Google script's web address. It is set in page.html, in the "fam-api" line.
@@ -16,7 +16,7 @@ export const changeCount = () => changes;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, "0")).join("");
 
-type Reply<T> = { ok: boolean; data: T & { token?: string; houses?: string[]; people?: string[][]; drives?: Record<string, number[]> }; error?: string; code?: string };
+type Reply<T> = { ok: boolean; data: T & { token?: string; houses?: string[]; people?: string[][]; drives?: Record<string, number[]>; faces?: Record<string, string>; style?: Style }; error?: string; code?: string };
 async function once<T>(body: string, ms: number): Promise<Reply<T>> {
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms);
   // Plain text on purpose: Google's script service can't answer the extra check browsers send for JSON.
@@ -41,6 +41,7 @@ export async function api<T>(body: Record<string, unknown>): Promise<T> {
     if (!j.ok) { if (j.code === "signin") store.set("fam-token", ""); throw new ApiError(j.error ?? "Something went wrong. Try again.", j.code ?? "", 200); }
     if (j.data.token) store.set("fam-token", j.data.token);
     if (j.data.houses) setHouses(j.data.houses, j.data.people ?? [], j.data.drives ?? {});
+    if (j.data.faces) setFaces(j.data.faces, j.data.style);
     return j.data;
   } finally { if (change) changes++; }
 }
@@ -111,8 +112,8 @@ export function calendarUrl(r: Result) {
 export const resultText = (r: Result) => `Fam Time is set! ${outing(r.option).name}, ${longDate(r.date)} at ${clock(r.time)}.${r.dinner ? ` Food after at ${r.dinner}.` : ""}${r.booker ? ` ${r.booker} is booking it.` : " Each house books its own spot."}${r.treat ? ` It’s on ${r.treat}.` : ""}`;
 
 const STEPS = ["Find the date", "Take a vote", "Get it booked"];
-export const Steps = ({ at }: { at: number }) => (
-  <ol className="steps">{STEPS.map((t, i) => <li key={t} className={i < at ? "past-step" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}>{t}</li>)}</ol>
+export const Steps = ({ at, skip }: { at: number; skip?: boolean }) => (
+  <ol className="steps">{STEPS.map((t, i) => skip && i === 1 ? null : <li key={t} className={i < at ? "past-step" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}>{t}</li>)}</ol>
 );
 
 export function ResultCard({ r }: { r: Result }) {
