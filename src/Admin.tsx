@@ -1,12 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState, type FormEvent } from "react";
-import { DINNERS, HOUSES, OUTINGS, PEOPLE, bestDays, clock, decided, everyone, faceOf, homeOf, iso, longDate, lookNow, monthName, nextMonths, outing, seasonIndex, seasonLook, shortDate, style, today, wearer, type AdminState, type Answer, type PersonLink, type Round, type Style } from "./data";
+import { DINNERS, HOUSES, OUTINGS, PEOPLE, PLACE, ranked, bestDays, clock, decided, everyone, faceOf, homeOf, iso, longDate, lookNow, monthName, nextMonths, outing, seasonIndex, seasonLook, shortDate, style, today, wearer, type AdminState, type Answer, type PersonLink, type Round, type Style } from "./data";
 import { Plan } from "./Family";
-import { Face, Faces, ICONS, Icon, IconGrid } from "./Face";
+import { Face, ICONS, Icon, IconGrid } from "./Face";
 import { Art } from "./Art";
 import { back, go } from "./nav";
 import { ApiError, HOME, Loading, Sure, api, changeCount, names, ownLink, resultText, say, shareText, store, useAct, useSaved } from "./shared";
-import { By, Dock, Going, Hero, MonthBar, MonthGrid, Note, Roster, Row, TabBar, soon } from "./Ui";
+import { By, Dock, Going, Hero, MonthBar, MonthGrid, Note, Places, RankRow, Roster, Row, Score, TabBar, reorder, soon } from "./Ui";
 
 type Run = (body: Record<string, unknown>, done?: string) => Promise<boolean>;
 type Page = { s: AdminState; run: Run; busy: boolean };
@@ -80,11 +80,9 @@ export function AdminPage({ s: at }: { s: string }) {
 }
 
 const waitingOn = (l: Answer[]) => everyone().filter((h) => !l.some((v) => v.person === h));
-/** The choices the most people picked. */
-const leaders = (keys: string[], count: (k: string) => Answer[]) => { const most = Math.max(0, ...keys.map((k) => count(k).length)); return most ? keys.filter((k) => count(k).length === most) : []; };
 /** The message that goes with the answer we're waiting for. */
 const askText = (r: Round) => { const m = monthName(r.month), set = decided(r), by = shortDate(r.deadline);
-  return r.stage === "vote" ? `Fam Time is on for ${longDate(r.date)}! Vote on what we do by ${by}:` : `Fam Time: ${set ? `we’re doing ${outing(set).name} in ${m}!` : `are we doing something in ${m}?`} Tap the days that work for you by ${by}:`; };
+  return r.stage === "vote" ? `Fam Time is on for ${longDate(r.date)}! Rank your top three things to do by ${by}:` : `Fam Time: ${set ? `we’re doing ${outing(set).name} in ${m}!` : `are we doing something in ${m}?`} Tap the days that work for you, favorite first, by ${by}:`; };
 const invite = (x: PersonLink) => `Hey ${x.person}! This is your own link to Fam Time, where we pick what we’re doing next. Tap it and follow the steps to put it on your phone. It’s just for you, so please don’t forward it: ${ownLink(x.code)}`;
 const LOOKS = { christmas: "Christmas", winter: "Winter", base: "Everyday" };
 const Person1 = (p: string) => void go("manage", "person:" + p);
@@ -124,7 +122,7 @@ const Pic = ({ d }: { d: string }) => <svg className="pic" viewBox="0 0 24 24" a
 /** While answers come in: who's in, what's winning, and one button to move on. */
 function Live({ r, s, busy, menu }: Page & { r: Round; menu: ComponentChildren }) {
   const finding = r.stage === "dates", set = finding ? decided(r) : "", m = monthName(r.month), list = finding ? s.answers : s.votes, waiting = waitingOn(list);
-  const opts = finding ? r.dates : r.options, who = (o: string) => list.filter((v) => (finding ? v.dates.includes(o) : v.favorite === o)), top = leaders(opts, who);
+  const opts = finding ? r.dates : r.options, order = ranked(opts, list, finding);
   const [pick, setPick] = useState(""), can = (o: string) => (finding ? list.filter((v) => !v.dates.includes(o)).map((v) => v.person) : []);
   const cant = finding ? [] : s.answers.filter((v) => !v.dates.includes(r.date)).map((v) => v.person);
   const label = (o: string) => (finding ? shortDate(o) : outing(o).name);
@@ -134,9 +132,10 @@ function Live({ r, s, busy, menu }: Page & { r: Round; menu: ComponentChildren }
         {r.open && waiting.length > 0 && <section><button className={list.length < everyone().length / 2 && !pick ? "btn primary" : "btn"} onClick={() => void shareText(`${askText(r)} ${HOME}`)}>{list.length ? "Text the group a reminder" : "Text the family group"}</button><p className="hint">Or tap a face to text just that person.</p></section>}
         {set && <Going id={set} />}
         <section><h2>{finding ? "Tap the day we’re going with" : "Tap the outing we’re going with"}</h2>
-          <div className="choices" role="radiogroup">{opts.map((o) => { const f = who(o), no = can(o); return (
-            <button key={o} type="button" role="radio" aria-checked={pick === o} className={top.includes(o) ? "top" : ""} onClick={() => setPick(pick === o ? "" : o)}>
-              {!finding && <Art id={o} />}<span><b>{finding ? longDate(o) : outing(o).name}</b><Faces l={f.map((v) => v.person)} /><small>{f.length === everyone().length ? (finding ? "Works for everybody" : "Everybody’s favorite") : f.length ? names(f.map((v) => v.person)) : finding ? "Nobody yet" : "No votes yet"}{no.length > 0 && f.length > 0 && <><br />Can’t: {names(no)}</>}</small></span><strong>{f.length}</strong></button>); })}</div>
+          <div className="choices" role="radiogroup">{order.map((x) => { const o = x.id, no = can(o); return (
+            <button key={o} type="button" role="radio" aria-checked={pick === o} className={x.top ? "top" : ""} onClick={() => setPick(pick === o ? "" : o)}>
+              {!finding && <Art id={o} />}<span><b>{finding ? longDate(o) : outing(o).name}</b><Places x={x} days={finding} />{no.length > 0 && x.people.length > 0 && <small>Can’t: {names(no)}</small>}</span><Score x={x} days={finding} /></button>); })}</div>
+          {list.length > 0 && <p className="hint">{finding ? "The day the most people can make is on top. Rankings break a tie." : "First choice is 3 points, second is 2, third is 1."}</p>}
           {cant.length > 0 && <p className="hint">{names(cant)} can’t make {shortDate(r.date)}.</p>}</section>
         {list.some((v) => v.note) && <section><h2>Notes</h2>{list.filter((v) => v.note).map((v) => <p key={v.person} className="said"><Face who={v.person} /><span><b>{v.person}</b> {v.note}</span></p>)}</section>}
         {menu}
@@ -190,12 +189,12 @@ function StartVote({ date, r, run, busy }: Page & { date: string; r: Round }) {
   const k = `fam-set-${r.id}`, [opts, setOpts] = useSaved<string[]>(k + "o", []), [by, setBy] = useState(soon(date)), [note, setNote] = useSaved(k + "n", ""), [custom, setCustom] = useState("");
   const tap = (id: string) => (opts.includes(id) ? setOpts(opts.filter((x) => x !== id)) : opts.length < 6 ? setOpts([...opts, id]) : say("err", "Six is the most. Untick one first."));
   return (
-    <><Hero up="manage" title="What should they vote on?" sub={`For ${longDate(date)}. Pick 2 to 6.`} />
+    <><Hero up="manage" title="What should they vote on?" sub={`For ${longDate(date)}. Pick 3 to 6, so everyone can rank a top three.`} />
       <main className="page"><section><Outings on={opts} tap={tap} date={date} />
         {opts.filter((x) => x.startsWith("custom:")).map((x) => <p key={x} className="own"><b>{x.slice(7)}</b><button type="button" className="inline" onClick={() => tap(x)}>Remove</button></p>)}
         <div className="add"><label className="field">Something else<input maxLength={80} value={custom} onChange={(e) => setCustom(e.currentTarget.value)} /></label><button type="button" className="btn" disabled={custom.trim().length < 2 || opts.length > 5} onClick={() => { tap("custom:" + custom.trim()); setCustom(""); }}>Add it</button></div></section>
         <By label="Vote by" value={by} set={setBy} limit={date} /><Note label="Message on the ballot" open="Add a message" value={note} set={setNote} max={400} /></main>
-      <Dock bar={false}><button className="btn primary" disabled={busy || opts.length < 2 || !by} onClick={() => void run({ action: "setdate", roundId: r.id, date, options: opts, deadline: by, note }, "The vote is live. Now text the family.").then((ok) => { if (ok) void go("manage"); })}>{opts.length < 2 ? `Pick ${2 - opts.length} more` : `Start the vote with ${opts.length}`}</button></Dock></>
+      <Dock bar={false}><button className="btn primary" disabled={busy || opts.length < 3 || !by} onClick={() => void run({ action: "setdate", roundId: r.id, date, options: opts, deadline: by, note }, "The vote is live. Now text the family.").then((ok) => { if (ok) void go("manage"); })}>{opts.length < 3 ? `Pick ${3 - opts.length} more` : `Start the vote with ${opts.length}`}</button></Dock></>
   );
 }
 
@@ -250,20 +249,20 @@ function People({ s }: Page) {
 function Person({ who, s, run, busy }: Page & { who: string }) {
   const x = s.links.find((y) => y.person === who)!, r = s.round?.open || (s.round && ["dates", "vote"].includes(s.round.stage)) ? s.round : null, finding = r?.stage === "dates";
   const old = r ? (finding ? s.answers : s.votes).find((v) => v.person === who) : undefined;
-  const [show, setShow] = useState(""), [f, setF] = useState(old?.favorite ?? ""), [d, setD] = useState<string[]>(old?.dates ?? []);
+  const [show, setShow] = useState(""), [f, setF] = useState<string[]>(old?.picks ?? []), [d, setD] = useState<string[]>(old?.dates ?? []);
   const nudge = r && r.open && !old;
   return (
     <><Hero up="manage" face={who} title={who} sub={seen(x)} />
       <main className="page">
-        {r && old && <p>{finding ? (old.dates.length ? `Can make ${names(old.dates.map(shortDate))}.` : `Can’t make any of the days in ${monthName(r.month)}.`) : `Voted for ${outing(old.favorite).name}.`}{old.note && ` “${old.note}”`}</p>}
+        {r && old && <p>{finding ? (old.dates.length ? `Can make ${names(old.dates.map(shortDate))}.` : `Can’t make any of the days in ${monthName(r.month)}.`) : `${old.picks.map((x, i) => `${PLACE[i]}: ${outing(x).name}`).join(". ")}.`}{old.note && ` “${old.note}”`}</p>}
         {x.at === 0 ? <button className="btn primary" onClick={() => void shareText(invite(x))}>Text {who} the link</button> : nudge && <button className="btn primary" onClick={() => void shareText(`${askText(r)} ${ownLink(x.code)}`)}>Text {who} a reminder</button>}
         {r && (show !== "answer" ? <button className="btn" onClick={() => setShow("answer")}>{old ? `Change ${who}’s answer` : `Answer for ${who}`}</button>
-          : <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action: "enter", roundId: r.id, person: who, favorite: f, dates: d, note: old?.note ?? "" }, `${who}’s answer is saved.`).then((ok) => { if (ok) setShow(""); }); }}>
-            <h2>{finding ? `Which days work for ${who}?` : `What’s ${who}’s favorite?`}</h2>
-            <div className="dates">{(finding ? r.dates : r.options).map((o) => <label key={o} className="pick"><input type={finding ? "checkbox" : "radio"} name="fav" checked={finding ? d.includes(o) : f === o} onChange={() => (finding ? setD(d.includes(o) ? d.filter((y) => y !== o) : [...d, o]) : setF(o))} /><span>{finding ? longDate(o) : outing(o).name}</span></label>)}</div>
-            {finding && <p className="hint">Leave them all blank if {who} can’t make it.</p>}
-            <button className="btn primary" disabled={busy || (!finding && !f)}>Save {who}’s answer</button>
-            {old && <button type="button" className="btn" onClick={() => void run({ action: "unvote", roundId: r.id, person: who }, `${who}’s answer is removed.`).then((ok) => { if (ok) { setShow(""); setF(""); setD([]); } })}>Remove it</button>}</form>)}
+          : <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action: "enter", roundId: r.id, person: who, picks: f, dates: d, note: old?.note ?? "" }, `${who}’s answer is saved.`).then((ok) => { if (ok) setShow(""); }); }}>
+            <h2>{finding ? `Which days work for ${who}?` : `What are ${who}’s top three?`}</h2>
+            <div className="dates">{(finding ? r.dates : r.options).map((o) => <RankRow key={o} id={o} list={finding ? d : f} label={finding ? longDate(o) : outing(o).name} onTap={() => (finding ? setD(reorder(d, o)) : f.length < 3 || f.includes(o) ? setF(reorder(f, o)) : say("err", "Three is the most. Tap one to take it off first."))} />)}</div>
+            {finding && <p className="hint">Tap them in order, favorite first. Leave them all blank if {who} can’t make it.</p>}
+            <button className="btn primary" disabled={busy || (!finding && !f.length)}>Save {who}’s answer</button>
+            {old && <button type="button" className="btn" onClick={() => void run({ action: "unvote", roundId: r.id, person: who }, `${who}’s answer is removed.`).then((ok) => { if (ok) { setShow(""); setF([]); setD([]); } })}>Remove it</button>}</form>)}
         {show !== "icon" ? <button className="btn" onClick={() => setShow("icon")}>Change {who}’s icon</button> : <section><h2>Pick an icon for {who}</h2><p className="hint">If someone else has it, they trade.</p><IconGrid ids={ICONS.map((y) => y.id)} on={(y) => faceOf(who) === y} onPick={(y) => void run({ action: "setface", person: who, face: y }, `${who}’s icon is changed.`).then((ok) => { if (ok) { setShow(""); scrollTo({ top: 0, behavior: "smooth" }); } })} /></section>}
         <section><h2>{who}’s link</h2><div className="stack">{x.at > 0 && <button type="button" className="btn" onClick={() => void shareText(invite(x))}>Text it again</button>}
           <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(ownLink(x.code)).then(() => say("ok", `${who}’s link is copied.`)).catch(() => say("err", "Couldn’t copy it. Text it instead."))}>Copy it</button>

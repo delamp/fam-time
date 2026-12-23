@@ -1,8 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "react";
-import { everyone, iso, longDate, lookNow, monthName, outing, shortDate, today, weekday, type Free } from "./data";
+import { PLACE, everyone, iso, longDate, lookNow, monthName, outing, shortDate, today, weekday, type Free, type Ranked } from "./data";
+import { names } from "./shared";
 import { Art } from "./Art";
-import { Face } from "./Face";
+import { Face, Faces } from "./Face";
 import { back, go, type Tab } from "./nav";
 
 const BULBS = ["#ffb71b", "#f2482b", "#a9d3f5", "#ffb9cf"];
@@ -79,3 +80,16 @@ export function Note({ label, open, value, set, max = 280 }: { label: string; op
   const [on, setOn] = useState(!!value);
   return on ? <label className="field">{label}<textarea rows={2} maxLength={max} value={value} onChange={(e) => set(e.currentTarget.value)} /></label> : <button type="button" className="inline" onClick={() => setOn(true)}>{open}</button>;
 }
+
+/** Who ranked it where, in words. */
+export function Places({ x, days }: { x: Ranked; days: boolean }) {
+  const at = (n: number) => x.people.filter((p) => p.at === n).map((p) => p.person), rest = x.people.filter((p) => p.at > 2).map((p) => p.person);
+  return <><Faces l={x.people.map((p) => p.person)} />{x.people.length === 0 ? <small>{days ? "Nobody yet" : "No votes yet"}</small> : <small className="places">{PLACE.map((t, n) => at(n).length > 0 && <span key={t}><b>{t}</b> {names(at(n))}</span>)}{rest.length > 0 && <span><b>Also free</b> {names(rest)}</span>}</small>}</>;
+}
+export const Score = ({ x, days }: { x: Ranked; days: boolean }) => <strong aria-label={days ? `${x.people.length} can come` : `${x.points} points`}>{days ? x.people.length : x.points}<small>{days ? "can come" : x.points === 1 ? "point" : "points"}</small></strong>;
+/** Tap in order: the first tap is your favorite. Tap again to take one off, and the rest move up. */
+export const reorder = (l: string[], id: string) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]);
+export const RankRow = ({ id, list, label, note, onTap }: { id: string; list: string[]; label: string; note?: string; onTap: () => void }) => {
+  const at = list.indexOf(id);
+  return <button type="button" className="rank" aria-pressed={at >= 0} aria-label={`${label}${at >= 0 ? `, ${PLACE[at] ?? "also works"}` : ""}`} onClick={onTap}><span><b>{label}</b>{note && <small>{note}</small>}</span><i aria-hidden="true">{at < 0 ? "" : PLACE[at] ?? "✓"}</i></button>;
+};

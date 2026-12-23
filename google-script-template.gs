@@ -214,11 +214,14 @@ function familyState_(me) {
     round: r,
     voted: got.map(function (v) { return v.person; }),
     mine: mine ? show_(mine) : null,
+    // Everyone's rankings, but only once you've answered, so nobody gets swayed.
+    standing: r && (mine || !r.open) ? got.map(function (v) { return { person: v.person, picks: picks_(v.favorite), dates: v.dates || [] }; }) : [],
     past: all.slice(1).filter(function (x) { return x.stage === 'posted' && x.result; }).map(function (x) { return x.result; }),
     free: free_()
   };
 }
-function show_(v) { return { person: v.person, favorite: v.favorite || '', canBook: v.canbook === 'yes', dates: v.dates || [], note: v.note, at: Number(v.updated) }; }
+function picks_(s) { return !s ? [] : s.charAt(0) === '[' ? JSON.parse(s) : [s]; }
+function show_(v) { return { person: v.person, picks: picks_(v.favorite), dates: v.dates || [], note: v.note, at: Number(v.updated) }; }
 /** Days people marked free, from this month on. Everyone in the family sees these. */
 function free_() {
   var now = today_().slice(0, 7);
@@ -306,9 +309,12 @@ function known_(person) { return PEOPLE.some(function (l) { return l.indexOf(per
 function clean_(r, b) {
   if (!known_(b.person)) throw oops_('Pick your name.');
   var v = { person: b.person, note: text_(b.note, 280) };
-  if (r.stage === 'dates') { var d = list_(b.dates); v.dates = JSON.stringify(r.dates.filter(function (x) { return d.indexOf(x) >= 0; })); return v; }
-  v.favorite = text_(b.favorite, 120); v.canbook = b.canBook === true ? 'yes' : '';
-  if (r.options.indexOf(v.favorite) < 0) throw oops_('Pick a favorite.');
+  if (r.stage === 'dates') { // The order is the ranking: favorite day first.
+    v.dates = JSON.stringify(unique_(list_(b.dates)).filter(function (x) { return r.dates.indexOf(x) >= 0; })); return v; }
+  // Up to three outings, first choice first.
+  var picks = unique_(list_(b.picks)).filter(function (x) { return r.options.indexOf(x) >= 0; }).slice(0, 3);
+  if (!picks.length) throw oops_('Pick a favorite.');
+  v.favorite = JSON.stringify(picks); v.canbook = '';
   return v;
 }
 function deadline_(d, before) {

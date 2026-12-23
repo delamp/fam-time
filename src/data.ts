@@ -104,8 +104,22 @@ export const clock = (hhmm: string, minus = 0) => {
 
 export const monthName = (m: string) => D(m + "-01").toLocaleDateString("en-US", { month: "long" });
 
-/** One person's answer: dates while we find the date, a favorite once we're voting. */
-export type Answer = { person: string; favorite: string; canBook: boolean; dates: string[]; note: string; at: number };
+/** What one person ranked, favorite first. */
+export type Stand = { person: string; picks: string[]; dates: string[] };
+export const PLACE = ["1st", "2nd", "3rd"];
+export type Ranked = { id: string; people: { person: string; at: number }[]; points: number; top: boolean };
+/** A first choice is worth 3 points, a second 2, a third 1. Outings go by points. Days go by how many people can come, then points. */
+export function ranked(ids: string[], list: Stand[], days: boolean): Ranked[] {
+  const all = ids.map((id) => {
+    const people = list.map((v) => ({ person: v.person, at: (days ? v.dates : v.picks).indexOf(id) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at);
+    return { id, people, points: people.reduce((n, x) => n + Math.max(0, 3 - x.at), 0), firsts: people.filter((x) => x.at === 0).length };
+  });
+  const by = (a: typeof all[0], b: typeof all[0]) => (days ? b.people.length - a.people.length : 0) || b.points - a.points || b.firsts - a.firsts || b.people.length - a.people.length;
+  const sorted = [...all].sort((a, b) => by(a, b) || ids.indexOf(a.id) - ids.indexOf(b.id));
+  return sorted.map((x) => ({ id: x.id, people: x.people, points: x.points, top: x.people.length > 0 && by(x, sorted[0]) === 0 }));
+}
+/** One person's answer: ranked days while we find the day, ranked outings once we're voting. */
+export type Answer = { person: string; picks: string[]; dates: string[]; note: string; at: number };
 /** The days one person marked free in one month. */
 export type Free = { person: string; month: string; days: number[] };
 export type PersonLink = { person: string; code: string; at: number; app: boolean };
@@ -115,7 +129,7 @@ export type Round = {
   id: string; month: string; stage: "dates" | "vote" | "posted" | "skipped"; open: boolean; note: string;
   deadline: string; dates: string[]; date: string; options: string[]; result: Result | null; createdAt: number;
 };
-export type FamilyState = { me: string; round: Round | null; voted: string[]; mine: Answer | null; past: Result[]; free: Free[] };
+export type FamilyState = { me: string; round: Round | null; voted: string[]; mine: Answer | null; standing?: Stand[]; past: Result[]; free: Free[] };
 export type AdminState = { round: Round | null; answers: Answer[]; votes: Answer[]; past: Result[]; free: Free[]; links: PersonLink[]; first?: { outing: string; note: string; treat: string } | null };
 /** One outing on the list means it's already decided, so there's nothing to vote on. */
 export const decided = (r: Round) => (r.options.length === 1 ? r.options[0] : "");
