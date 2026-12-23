@@ -11,7 +11,7 @@ const BULBS = ["#ffb71b", "#f2482b", "#a9d3f5", "#ffb9cf"];
 function Deco() {
   const look = lookNow();
   if (look === "christmas") return <div className="deco lights" aria-hidden="true">{[0, 1, 2, 3, 4].map((t) => <svg key={t} viewBox="0 0 400 44"><path d="M-10 4Q45 34 100 8T200 8 300 8 410 4" fill="none" stroke="#062a20" strokeWidth="3" />{Array.from({ length: 12 }, (_, i) => { const x = 16 + i * 33.4, w = ((x + 0.01) % 100) / 100, y = 8 + 13 * Math.sin(Math.PI * w); return <g key={i} transform={`translate(${x} ${y}) rotate(${(w - 0.5) * -24})`}><rect x="-3" y="0" width="6" height="5" rx="1.500" fill="#062a20" /><path className={i % 2 ? "b1" : "b2"} d="M-5 9Q-5 4 0 4T5 9Q5 15 0 20-5 15-5 9Z" fill={BULBS[i % 4]} /></g>; })}</svg>)}</div>;
-  if (look === "winter") return <><svg className="deco" viewBox="0 0 400 120" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><g stroke="#fff" strokeWidth="2.200" strokeLinecap="round" opacity=".55">{[[364, 26, 11], [389, 58, 7], [334, 13, 5]].map(([x, y, r]) => <g key={x} transform={`translate(${x} ${y})`}>{[0, 60, 120].map((a) => <path key={a} d={`M0-${r}V${r}M-${r / 3}-${r * 0.75}L0-${r * 0.45} ${r / 3}-${r * 0.75}M-${r / 3} ${r * 0.75}L0 ${r * 0.45} ${r / 3} ${r * 0.75}`} transform={`rotate(${a})`} fill="none" />)}</g>)}</g></svg><svg className="snow" viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26V14Q40 2 90 11T190 9 280 13 400 6V26Z" fill="var(--p)" /></svg></>;
+  if (look === "winter") return <><svg className="deco" viewBox="0 0 400 120" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><g stroke="#fff" strokeWidth="2.200" strokeLinecap="round" opacity=".55">{[[375, 20, 9], [391, 46, 6], [350, 9, 4.500]].map(([x, y, r]) => <g key={x} transform={`translate(${x} ${y})`}>{[0, 60, 120].map((a) => <path key={a} d={`M0-${r}V${r}M-${r / 3}-${r * 0.75}L0-${r * 0.45} ${r / 3}-${r * 0.75}M-${r / 3} ${r * 0.75}L0 ${r * 0.45} ${r / 3} ${r * 0.75}`} transform={`rotate(${a})`} fill="none" />)}</g>)}</g></svg><svg className="snow" viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26V14Q40 2 90 11T190 9 280 13 400 6V26Z" fill="var(--p)" /></svg></>;
   return null;
 }
 /** The top of every screen: where you are and the one thing to know. */
@@ -23,7 +23,7 @@ export function Hero({ title, sub, up, children, face }: { title: ComponentChild
       <h1>{title}</h1>{sub && <p>{sub}</p>}{children}</div></header>
   );
 }
-/** The whole family. Answered faces are up; the rest are still peeking. */
+/** The whole family. Everyone shows in full. The ones who answered are lit up. */
 export function Roster({ done, onTap, word = "answered" }: { done: string[]; onTap?: (p: string) => void; word?: string }) {
   return <ul className="roster">{everyone().map((p) => { const on = done.includes(p), label = `${p}, ${on ? word : `hasn’t ${word} yet`}`; return <li key={p} className={on ? "up-now" : ""}>{onTap ? <button type="button" aria-label={label} onClick={() => onTap(p)}><Face who={p} /></button> : <span role="img" aria-label={label}><Face who={p} /></span>}</li>; })}</ul>;
 }
