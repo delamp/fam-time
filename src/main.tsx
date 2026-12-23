@@ -1,17 +1,21 @@
 import { render } from "preact";
-import { useEffect, useState } from "react";
 import { AdminPage } from "./Admin";
-import { VotePage } from "./Vote";
-import { API, Status } from "./shared";
+import { FamilyPage } from "./Family";
+import { seasonLook } from "./data";
+import { useSpot } from "./nav";
+import { API, Status, dress, store } from "./shared";
 
 function App() {
-  const [hash, setHash] = useState(location.hash);
-  useEffect(() => { const f = () => { setHash(location.hash); scrollTo(0, 0); }; addEventListener("hashchange", f); return () => removeEventListener("hashchange", f); }, []);
-  if (!API) return <main className="page narrow"><h1>Almost ready</h1><p>Fam Time is still being set up. Check back soon.</p></main>;
-  const q = new URLSearchParams(hash.slice(1));
-  if (q.has("admin") || q.has("setup")) return <><Status /><AdminPage key={q.has("setup") ? hash : "admin"} /></>;
-  const code = q.get("k") ?? hash.slice(1);
-  return <><Status /><VotePage key={code} code={code} /></>;
+  const spot = useSpot();
+  if (!API) return <main className="page"><h1>Almost ready</h1><p>Fam Time is still being set up. Check back soon.</p></main>;
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (spot.tab === "manage") return <><Status /><AdminPage s={spot.s} /></>;
+  const code = q.has("admin") ? "" : q.get("k") ?? location.hash.slice(1);
+  return <><Status /><FamilyPage key={code} code={code} tab={spot.tab} /></>;
 }
+// Dress up before the first paint, so the theme never flashes in.
+const was = store.get("fam-theme");
+dress(was === "base" || was === "christmas" || was === "winter" ? was : seasonLook());
+document.getElementById("app")!.textContent = "";
 render(<App />, document.getElementById("app")!);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

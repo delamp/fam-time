@@ -1,0 +1,81 @@
+import type { ComponentChildren } from "preact";
+import { useState } from "react";
+import { everyone, iso, longDate, lookNow, monthName, outing, shortDate, today, weekday, type Free } from "./data";
+import { Art } from "./Art";
+import { Face } from "./Face";
+import { back, go, type Tab } from "./nav";
+
+const BULBS = ["#ffb71b", "#f2482b", "#a9d3f5", "#ffb9cf"];
+/** What each theme hangs at the top of the screen. */
+function Deco() {
+  const look = lookNow();
+  if (look === "christmas") return <svg className="deco lights" viewBox="0 0 400 44" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><path d="M-10 4Q45 34 100 8T200 8 300 8 410 4" fill="none" stroke="#062a20" strokeWidth="3" />{Array.from({ length: 13 }, (_, i) => { const x = 8 + i * 32, w = ((x + 0.01) % 100) / 100, y = 8 + 13 * Math.sin(Math.PI * w); return <g key={i} transform={`translate(${x} ${y}) rotate(${(w - 0.5) * -24})`}><rect x="-3" y="0" width="6" height="5" rx="1.500" fill="#062a20" /><path className={i % 2 ? "b1" : "b2"} d="M-5 9Q-5 4 0 4T5 9Q5 15 0 20-5 15-5 9Z" fill={BULBS[i % 4]} /></g>; })}</svg>;
+  if (look === "winter") return <><svg className="deco" viewBox="0 0 400 120" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><g stroke="#fff" strokeWidth="2.200" strokeLinecap="round" opacity=".55">{[[364, 26, 11], [389, 58, 7], [334, 13, 5]].map(([x, y, r]) => <g key={x} transform={`translate(${x} ${y})`}>{[0, 60, 120].map((a) => <path key={a} d={`M0-${r}V${r}M-${r / 3}-${r * 0.75}L0-${r * 0.45} ${r / 3}-${r * 0.75}M-${r / 3} ${r * 0.75}L0 ${r * 0.45} ${r / 3} ${r * 0.75}`} transform={`rotate(${a})`} fill="none" />)}</g>)}</g></svg><svg className="snow" viewBox="0 0 400 26" preserveAspectRatio="none" aria-hidden="true"><path d="M0 26V14Q40 2 90 11T190 9 280 13 400 6V26Z" fill="var(--p)" /></svg></>;
+  return null;
+}
+/** The top of every screen: where you are and the one thing to know. */
+export function Hero({ title, sub, up, children, face }: { title: ComponentChildren; sub?: ComponentChildren; up?: Tab; children?: ComponentChildren; face?: string }) {
+  return (
+    <header className={"hero" + (children ? " has-row" : "")}><Deco /><div className="hero-in">
+      {up && <button type="button" className="up" onClick={() => back(up)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>Back</button>}
+      {face && <Face who={face} big />}
+      <h1>{title}</h1>{sub && <p>{sub}</p>}{children}</div></header>
+  );
+}
+/** The whole family. Answered faces are up; the rest are still peeking. */
+export function Roster({ done, onTap, word = "answered" }: { done: string[]; onTap?: (p: string) => void; word?: string }) {
+  return <ul className="roster">{everyone().map((p) => { const on = done.includes(p), label = `${p}, ${on ? word : `hasn’t ${word} yet`}`; return <li key={p} className={on ? "up-now" : ""}>{onTap ? <button type="button" aria-label={label} onClick={() => onTap(p)}><Face who={p} /></button> : <span role="img" aria-label={label}><Face who={p} /></span>}</li>; })}</ul>;
+}
+const T: Record<Tab, [string, ComponentChildren]> = {
+  next: ["Home", <path d="M4 11.500 12 4.500l8 7V20h-5.500v-5h-5v5H4Z" />], cal: ["Calendar", <><rect x="4" y="5.500" width="16" height="14.500" rx="2.500" /><path d="M4 10.500h16M8.500 3v4M15.500 3v4" /></>],
+  me: ["Me", null], manage: ["Manage", <path d="M4 7h9M17.500 7H20M4 17h3M11.500 17H20M15.250 4.500v5M9.250 14.500v5" />],
+};
+export function TabBar({ tab, me, manage }: { tab: Tab; me: string; manage: boolean }) {
+  return <nav className="bar" aria-label="Main">{(Object.keys(T) as Tab[]).filter((t) => t !== "manage" || manage).map((t) => <button key={t} type="button" aria-current={tab === t ? "page" : undefined} onClick={() => void go(t)}>{t === "me" && me && everyone().includes(me) ? <Face who={me} /> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{T[t][1] ?? <><circle cx="12" cy="8.500" r="4" /><path d="M4.500 20q1-6 7.500-6t7.500 6" /></>}</svg>}{T[t][0]}</button>)}</nav>;
+}
+/** A line you tap to open something. */
+export const Row = ({ title, sub, icon, onClick }: { title: string; sub?: ComponentChildren; icon?: ComponentChildren; onClick: () => void }) => (
+  <li><button type="button" className="rowbtn" onClick={onClick}>{icon}<span><b>{title}</b>{sub && <small>{sub}</small>}</span><svg className="go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.600" strokeLinecap="round" strokeLinejoin="round" /></svg></button></li>
+);
+/** What we're doing, when it's already decided. */
+export function Going({ id }: { id: string }) {
+  const x = outing(id);
+  return <div className="going"><Art id={id} /><div><b>{x.name}</b>{x.lead && <span>{x.lead}</span>}{x.cost && <span>{x.cost}</span>}</div></div>;
+}
+/** The big button that stays in reach of your thumb. */
+export const Dock = ({ children, bar = true }: { children: ComponentChildren; bar?: boolean }) => <div className={"dock" + (bar ? "" : " low")}><div>{children}</div></div>;
+
+/** One month to tap. Brighter days work for more people. */
+export function MonthGrid({ month, on, tap, free, me }: { month: string; on: number[]; tap: (d: number) => void; free: Free[]; me?: string }) {
+  const m = monthName(month), last = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate(), all = everyone().length;
+  return (
+    <div className="grid" role="group" aria-label={m}>
+      {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => <span key={i} className="dow" aria-hidden="true">{d}</span>)}
+      {Array.from({ length: last }, (_, i) => i + 1).map((d) => {
+        const date = iso(month, d), picked = on.includes(d), gone = date < today();
+        const n = free.filter((f) => f.month === month && f.person !== me && f.days.includes(d)).length + (me && picked ? 1 : 0);
+        return <button type="button" key={date} className="day" disabled={gone} aria-pressed={picked} aria-label={`${longDate(date)}. ${me && picked ? "You’re free. " : ""}${n} of ${all} free`} onClick={() => tap(d)}
+          style={{ gridColumnStart: d === 1 ? weekday(date) + 1 : undefined, background: gone || !n ? undefined : `color-mix(in srgb, var(--m) ${Math.round(18 + (82 * n) / all)}%, #fff)` }}><b>{d}</b><small>{n && !gone ? n : ""}</small></button>;
+      })}
+    </div>
+  );
+}
+export const MonthBar = ({ month, first, last, onMove }: { month: string; first: boolean; last: boolean; onMove: (n: number) => void }) => {
+  const arrow = (d: string) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  return <div className="month"><button type="button" disabled={first} onClick={() => onMove(-1)} aria-label="Month before">{arrow("M15 5l-7 7 7 7")}</button><h2 aria-live="polite">{monthName(month)} {month.slice(0, 4)}</h2><button type="button" disabled={last} onClick={() => onMove(1)} aria-label="Next month">{arrow("m9 5 7 7-7 7")}</button></div>;
+};
+const plus = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+/** The usual deadline: four days out, or sooner if the day itself is close. */
+export const soon = (limit = "") => { const x = plus(4); return limit && x > limit ? limit : x; };
+/** Pick a deadline with one tap. The calendar box is there for anything else. */
+export function By({ label, value, set, limit = "" }: { label: string; value: string; set: (v: string) => void; limit?: string }) {
+  const quick = [2, 4, 7].map(plus).filter((x) => !limit || x <= limit), [other, setOther] = useState(!!value && !quick.includes(value) && value !== limit);
+  if (limit && !quick.length) quick.push(limit);
+  return <fieldset><legend>{label}</legend><div className="chips">{quick.map((x) => <button key={x} type="button" aria-pressed={!other && value === x} onClick={() => { setOther(false); set(x); }}>{shortDate(x)}</button>)}<button type="button" aria-pressed={other} onClick={() => setOther(true)}>Another day</button></div>
+    {other && <label className="field"><span className="sr">{label}</span><input type="date" required min={today()} max={limit || undefined} value={value} onChange={(e) => set(e.currentTarget.value)} /></label>}</fieldset>;
+}
+/** Optional extras stay folded until someone wants them. */
+export function Note({ label, open, value, set, max = 280 }: { label: string; open: string; value: string; set: (v: string) => void; max?: number }) {
+  const [on, setOn] = useState(!!value);
+  return on ? <label className="field">{label}<textarea rows={2} maxLength={max} value={value} onChange={(e) => set(e.currentTarget.value)} /></label> : <button type="button" className="inline" onClick={() => setOn(true)}>{open}</button>;
+}

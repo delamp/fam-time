@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Face } from "./Face";
+import { Hero } from "./Ui";
 import { say, standalone, store } from "./shared";
 
 type Prompt = Event & { prompt: () => Promise<void>; userChoice?: Promise<{ outcome: string }> };
@@ -48,13 +48,9 @@ export function InstallSteps() {
 /** The first thing someone sees when they open their link. */
 export function Welcome({ me, onDone }: { me: string; onDone: () => void }) {
   return (
-    <main className="page narrow welcome">
-      <Face who={me} big /><h1>Hi, {me}!</h1>
-      <p>This link is just for you, so Fam Time always knows who you are. No password needed.</p>
-      <section className="panel"><h2>Put it on your phone</h2><InstallSteps /></section>
-      <p className="hint">{ios ? "Then open Fam Time from your home screen, like any other app." : "Then open it like any other app."}</p>
-      <button className="btn" onClick={() => { store.set("fam-welcome", "done"); onDone(); }}>Skip for now</button>
-    </main>
+    <><Hero title={`Hi, ${me}!`} face={me} sub="This link is just for you, so Fam Time always knows it’s you. No password needed." />
+      <main className="page"><section className="panel"><h2>Put it on your phone</h2><InstallSteps /><p className="hint">{ios ? "Then open Fam Time from your home screen, like any other app." : "Then open it like any other app."}</p></section>
+        <button className="btn" onClick={() => { store.set("fam-welcome", "done"); onDone(); }}>Skip for now</button></main></>
   );
 }
-export const Install = () => (canInstall() ? <details><summary>Put this on your home screen</summary><InstallSteps /></details> : null);
+export const Install = () => (canInstall() ? <section className="panel"><h2>Put it on your phone</h2><InstallSteps /></section> : null);

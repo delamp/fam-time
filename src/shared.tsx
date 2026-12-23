@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { HOUSES, clock, drives, longDate, outing, setFaces, setHouses, type Result, type Style } from "./data";
-import { Art } from "./Art";
+import { clock, longDate, lookNow, outing, setFaces, setHouses, type Result, type Style } from "./data";
 
 // The Google script's web address. It is set in page.html, in the "fam-api" line.
 export const API = document.querySelector<HTMLMetaElement>("meta[name=fam-api]")?.content ?? "";
@@ -17,6 +16,18 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, "0")).join("");
 
 type Reply<T> = { ok: boolean; data: T & { token?: string; houses?: string[]; people?: string[][]; drives?: Record<string, number[]>; faces?: Record<string, string>; style?: Style }; error?: string; code?: string };
+/** Takes in the names, icons and theme that came with an answer. */
+export function learn(d: object) {
+  const x = d as Reply<object>["data"];
+  if (x.houses) setHouses(x.houses, x.people ?? [], x.drives ?? {});
+  if (x.faces) { setFaces(x.faces, x.style); dress(); }
+}
+const TOPS = { base: "#2546e8", christmas: "#0f4a3a", winter: "#20407a" };
+/** Puts the theme on the whole app. The phone's own top bar matches. */
+export function dress(look: "base" | "christmas" | "winter" = lookNow()) {
+  document.documentElement.dataset.theme = look; store.set("fam-theme", look);
+  document.querySelector("meta[name=theme-color]")?.setAttribute("content", TOPS[look]);
+}
 async function once<T>(body: string, ms: number): Promise<Reply<T>> {
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms);
   // Plain text on purpose: Google's script service can't answer the extra check browsers send for JSON.
@@ -40,8 +51,7 @@ export async function api<T>(body: Record<string, unknown>): Promise<T> {
     if (j.code !== "busy") ids.delete(key);
     if (!j.ok) { if (j.code === "signin") store.set("fam-token", ""); throw new ApiError(j.error ?? "Something went wrong. Try again.", j.code ?? "", 200); }
     if (j.data.token) store.set("fam-token", j.data.token);
-    if (j.data.houses) setHouses(j.data.houses, j.data.people ?? [], j.data.drives ?? {});
-    if (j.data.faces) setFaces(j.data.faces, j.data.style);
+    learn(j.data);
     return j.data;
   } finally { if (change) changes++; }
 }
@@ -52,7 +62,7 @@ let show: (n: Note) => void = () => {};
 let hide = 0;
 export function say(kind: "work" | "ok" | "err", text: string) {
   clearTimeout(hide); show({ kind, text });
-  if (kind === "ok") hide = window.setTimeout(() => show(null), 4500);
+  if (kind === "ok") hide = window.setTimeout(() => show(null), 3500);
 }
 export const hush = () => { clearTimeout(hide); show(null); };
 export function Status() {
@@ -79,10 +89,10 @@ export function Loading({ text }: { text: string }) {
   return <p className="loading" role="status"><i className="spin" />{slow ? "Still loading. Your connection may be slow." : text}</p>;
 }
 /** A button that asks once more before doing something people will notice. */
-export function Sure({ label, ask, yes, onYes }: { label: string; ask: string; yes: string; onYes: () => void }) {
+export function Sure({ label, ask, yes, onYes, bad }: { bad?: boolean; label: string; ask: string; yes: string; onYes: () => void }) {
   const [on, setOn] = useState(false);
   if (!on) return <button type="button" className="btn" onClick={() => setOn(true)}>{label}</button>;
-  return <div className="panel sure"><p>{ask}</p><div className="row"><button type="button" className="btn primary" onClick={() => { setOn(false); onYes(); }}>{yes}</button><button type="button" className="btn" onClick={() => setOn(false)}>Cancel</button></div></div>;
+  return <div className="panel sure"><p>{ask}</p><div className="row"><button type="button" className={bad ? "btn danger" : "btn primary"} onClick={() => { setOn(false); onYes(); }}>{yes}</button><button type="button" className="btn" onClick={() => setOn(false)}>Cancel</button></div></div>;
 }
 /** Like useState, but a half-filled form survives a phone call or a closed app. */
 export function useSaved<T>(key: string, first: T) {
@@ -110,34 +120,6 @@ export function calendarUrl(r: Result) {
   return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: `Fam Time: ${x.name}`, dates: `${day}T${r.time.replace(":", "")}00/${day}T${end}00`, ctz: "America/New_York", location: where, details: r.dinner ? `Food after: ${r.dinner}` : "" })}`;
 }
 export const resultText = (r: Result) => `Fam Time is set! ${outing(r.option).name}, ${longDate(r.date)} at ${clock(r.time)}.${r.dinner ? ` Food after at ${r.dinner}.` : ""}${r.booker ? ` ${r.booker} is booking it.` : " Each house books its own spot."}${r.treat ? ` It’s on ${r.treat}.` : ""}`;
-
-const STEPS = ["Find the date", "Take a vote", "Get it booked"];
-export const Steps = ({ at, skip }: { at: number; skip?: boolean }) => (
-  <ol className="steps">{STEPS.map((t, i) => skip && i === 1 ? null : <li key={t} className={i < at ? "past-step" : i === at ? "now" : ""} aria-current={i === at ? "step" : undefined}>{t}</li>)}</ol>
-);
-
-export function ResultCard({ r }: { r: Result }) {
-  const x = outing(r.option);
-  return (
-    <article className="result">
-      <Art id={r.option} className="result-art" />
-      <div className="result-body">
-        <h1>{x.name}</h1>
-        <p className="when">{longDate(r.date)}, {clock(r.time)}</p>
-        {x.place && <p>{x.url ? <a href={x.url} target="_blank" rel="noreferrer">{x.place}</a> : x.place}</p>}
-        {r.dinner && <p>Food after: <b>{r.dinner}</b></p>}
-        {(r.booker || r.treat) && <p>{r.booker && <><b>{r.booker}</b> is booking it. </>}{r.treat && <>It’s on <b>{r.treat}</b>.</>}</p>}
-        {!r.booker && <p>Each house books its own spot.</p>}
-        {r.note && <p className="note">{r.note}</p>}
-        {drives(r.option).length > 0 && (
-          <><h2>Leave home by</h2>
-            <dl className="leave">{HOUSES.map((h, i) => <div key={h}><dt>{h}</dt><dd>{clock(r.time, drives(r.option)[i])}</dd></div>)}</dl></>
-        )}
-        <a className="btn primary" href={calendarUrl(r)} target="_blank" rel="noreferrer" onClick={() => say("ok", "Opening your calendar…")}>Add to calendar</a>
-      </div>
-    </article>
-  );
-}
 
 export const HOME = `${location.origin}${location.pathname}`;
 export const ownLink = (code: string) => `${HOME}#${code}`;
