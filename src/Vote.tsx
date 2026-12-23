@@ -2,6 +2,7 @@ import { Calendar } from "./Cal";
 import { Install, Welcome, canInstall } from "./Install";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HOUSES, drives, everyone, homeOf, longDate, monthName, outing, shortDate, type FamilyState, type Round } from "./data";
+import { Face, Faces } from "./Face";
 import { Art } from "./Art";
 import { ApiError, Loading, ResultCard, Steps, api, changeCount, hush, names, shareText, standalone, store, useAct } from "./shared";
 
@@ -74,7 +75,7 @@ export function VotePage({ code: linkCode }: { code?: string }) {
         </section>
       )}
       <Install />
-      <p className="hint">You’re signed in as {state.me}. Not {state.me}? Open your own link instead.</p>
+      <p className="hint as"><Face who={state.me} /><span>You’re signed in as {state.me}. Not {state.me}? Open your own link instead.</span></p>
       {store.get("fam-token") && <a className="btn" href="#admin">Manage votes</a>}
     </main>
   );
@@ -82,7 +83,7 @@ export function VotePage({ code: linkCode }: { code?: string }) {
 
 function Current({ state, code, onState, onCal }: { state: FamilyState; code: string; onState: (s: FamilyState) => void; onCal: () => void }) {
   const r = state.round;
-  if (!r) return <section className="quiet"><h1>Hi, {state.me}. Nothing to answer yet.</h1><p>You’ll get a text when it’s time to pick a date. Until then, mark the days you’re free.</p><button className="btn primary" onClick={onCal}>Mark my free days</button></section>;
+  if (!r) return <section className="quiet"><Face who={state.me} big /><h1>Hi, {state.me}. Nothing to answer yet.</h1><p>You’ll get a text when it’s time to pick a date. Until then, mark the days you’re free.</p><button className="btn primary" onClick={onCal}>Mark my free days</button></section>;
   if (r.stage === "posted" && r.result) return <ResultCard r={r.result} />;
   const m = monthName(r.month);
   if (r.stage === "skipped") return <section className="quiet"><h1>We’re skipping {m}</h1><p>You’ll get a text when it’s time to find the next date.</p><button className="btn" onClick={onCal}>Mark my free days</button></section>;
@@ -134,9 +135,10 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
     return (
       <section className="done">
         <Steps at={finding ? 0 : 1} />
-        <h1 ref={top} tabIndex={-1}><i className="tick" aria-hidden="true">✓</i>Got it, {me}</h1>
+        <Face who={me} big /><h1 ref={top} tabIndex={-1}><i className="tick" aria-hidden="true">✓</i>Got it, {me}</h1>
         {finding ? <p className="when-mine"><b>{days}</b></p> : <div className="mine"><Art id={d.favorite} /><div><b>{outing(d.favorite).name}</b><span>{d.canBook ? "You offered to book it" : longDate(r.date)}</span></div></div>}
         {mine && <p className="hint">Saved {new Date(mine.at).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })}. You don’t need to send it again.</p>}
+        <Faces l={everyone().filter((p) => state.voted.includes(p))} />
         <p>{waiting.length ? `Still waiting on ${names([...waiting])}.` : "Everyone has answered."} {finding ? "Once we have a date, you’ll vote on what to do right here." : "The plan will show up right here."}</p>
         <button className="btn" onClick={() => setEditing(true)}>Change my answer</button>
         <button className="btn" onClick={() => void shareText(line)}>Text it to the family</button>
@@ -146,7 +148,7 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
   const at = homeOf(me);
   return (
     <form className="ballot" inert={busy} aria-busy={busy} onSubmit={(e) => { e.preventDefault(); void send(); }}>
-      <header><Steps at={finding ? 0 : 1} /><h1>{finding ? `${me}, are we on for ${m}?` : `${me}, what should we do?`}</h1><p>{finding ? `Answer by ${longDate(r.deadline)}. Once we have a date, we’ll vote on what to do.` : `We’re on for ${longDate(r.date)}. Vote by ${longDate(r.deadline)}. One vote each.`}</p>{r.note && <p className="note">{r.note}</p>}</header>
+      <header><Steps at={finding ? 0 : 1} /><Face who={me} big /><h1>{finding ? `${me}, are we on for ${m}?` : `${me}, what should we do?`}</h1><p>{finding ? `Answer by ${longDate(r.deadline)}. Once we have a date, we’ll vote on what to do.` : `We’re on for ${longDate(r.date)}. Vote by ${longDate(r.deadline)}. One vote each.`}</p>{r.note && <p className="note">{r.note}</p>}</header>
       {!finding && <fieldset id="what"><legend>Your favorite</legend>
         <div className="cards">{r.options.map((id) => { const x = outing(id); return (
           <div key={id} className={"card" + (d.favorite === id ? " on" : "")}>

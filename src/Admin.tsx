@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { DINNERS, HOUSES, OUTINGS, PEOPLE, clock, everyone, bestDays, longDate, monthName, nextMonths, outing, seasonIndex, shortDate, type AdminState, type Answer, type Free, type PersonLink, type Round } from "./data";
+import { Face, Faces } from "./Face";
 import { Art } from "./Art";
 import { ApiError, HOME, Loading, ResultCard, Steps, Sure, api, changeCount, names, ownLink, resultText, say, shareText, store, useAct, useSaved } from "./shared";
 
@@ -98,7 +99,7 @@ export function AdminPage() {
 function Ask({ waiting, links, text, link, first }: { waiting: string[]; links: PersonLink[]; text: string; link: string; first: boolean }) {
   if (!waiting.length) return null;
   return <section className="ask"><button className="btn primary" onClick={() => void shareText(`${text} ${link}`)}>{first ? "Text the family group" : "Text the group a reminder"}</button>
-    <details><summary>Text just one person</summary><p>This sends their own link, so it opens right to their page.</p><div className="chips">{waiting.map((p) => <button key={p} type="button" onClick={() => void shareText(`${text} ${ownLink(links.find((x) => x.person === p)?.code ?? "")}`)}>{p}</button>)}</div></details></section>;
+    <details><summary>Text just one person</summary><p>This sends their own link, so it opens right to their page.</p><div className="chips">{waiting.map((p) => <button key={p} type="button" onClick={() => void shareText(`${text} ${ownLink(links.find((x) => x.person === p)?.code ?? "")}`)}><Face who={p} />{p}</button>)}</div></details></section>;
 }
 const when = (t: number) => new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 /** Everyone's own link, and whether they've opened it. */
@@ -109,7 +110,7 @@ function Links({ links, run }: { links: PersonLink[]; run: Run }) {
     <details className="settings" open={inn < links.length}><summary>Who’s in: {inn} of {links.length}</summary>
       <p>Text each person their own link. That’s how the app knows who’s who.</p>
       <ul className="people">{links.map((x) => <li key={x.person} className={x.at ? "in" : ""}>
-        <div><span><b>{x.person}</b>{x.at ? `${x.app ? "On their phone. " : ""}Opened ${when(x.at)}` : "Hasn’t opened it yet"}</span>
+        <div><Face who={x.person} /><span><b>{x.person}</b>{x.at ? `${x.app ? "On their phone. " : ""}Opened ${when(x.at)}` : "Not opened yet"}</span>
           <button type="button" className={x.at ? "btn" : "btn primary"} onClick={() => void shareText(invite(x))}>Text {x.person}</button>
           <button type="button" className="more" aria-expanded={open === x.person} aria-label={`More for ${x.person}`} onClick={() => setOpen(open === x.person ? "" : x.person)}>•••</button></div>
         {open === x.person && <div className="row"><button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(ownLink(x.code)).then(() => say("ok", `${x.person}’s link is copied.`)).catch(() => say("err", "Couldn’t copy it. Use the Text button instead."))}>Copy link</button>
@@ -123,7 +124,7 @@ const waitingOn = (l: Answer[]) => everyone().filter((h) => !l.some((v) => v.per
 const leaders = (keys: string[], count: (k: string) => Answer[]) => { const most = Math.max(0, ...keys.map((k) => count(k).length)); return most ? keys.filter((k) => count(k).length === most) : []; };
 const Notes = ({ l }: { l: Answer[] }) => <>{l.some((v) => v.note) && <section><h2>Notes</h2>{l.filter((v) => v.note).map((v) => <p key={v.person}><b>{v.person}:</b> {v.note}</p>)}</section>}</>;
 const DateTally = ({ r, answers, top }: { r: Round; answers: Answer[]; top: string[] }) => (
-  <ul className="tally">{r.dates.map((d) => { const f = answers.filter((v) => v.dates.includes(d)), no = answers.filter((v) => !v.dates.includes(d)); return <li key={d} className={top.includes(d) ? "top" : ""}><span><b>{longDate(d)}</b>{f.length === everyone().length ? "Works for everybody" : f.length ? names(f.map((v) => v.person)) : "Nobody yet"}{f.length > 0 && no.length > 0 && <i>Can’t: {names(no.map((v) => v.person))}</i>}</span><strong>{f.length}</strong></li>; })}</ul>
+  <ul className="tally">{r.dates.map((d) => { const f = answers.filter((v) => v.dates.includes(d)), no = answers.filter((v) => !v.dates.includes(d)); return <li key={d} className={top.includes(d) ? "top" : ""}><span><b>{longDate(d)}</b><Faces l={f.map((v) => v.person)} />{f.length === everyone().length ? "Works for everybody" : f.length ? names(f.map((v) => v.person)) : "Nobody yet"}{f.length > 0 && no.length > 0 && <i>Can’t: {names(no.map((v) => v.person))}</i>}</span><strong>{f.length}</strong></li>; })}</ul>
 );
 const Remove = ({ r, run, busy }: { r: Round; run: Run; busy: boolean }) => (
   <details><summary>Delete {monthName(r.month)}</summary><p>This removes the dates, the outings and everyone’s answers. It can’t be undone.</p>
@@ -179,7 +180,7 @@ function Voting({ r, answers, votes, links, run, busy, link }: { r: Round; answe
         <p>We’re on for {longDate(r.date)}. {r.open ? `Voting is open until ${longDate(r.deadline)}.` : "Voting is closed."}{waiting.length > 0 && ` Waiting on ${names(waiting)}.`}{cant.length > 0 && ` ${names(cant)} can’t make that date.`}</p></header>
       {r.open && <Ask waiting={waiting} links={links} first={!votes.length} link={link} text={`Fam Time is on for ${longDate(r.date)}! Vote on what we do by ${shortDate(r.deadline)}:`} />}
       <section><h2>Favorites</h2>
-        <ul className="tally">{r.options.map((o) => { const f = favs(o); return <li key={o} className={top.includes(o) ? "top" : ""}><Art id={o} /><span><b>{outing(o).name}</b>{f.length ? names(f.map((v) => v.person)) : "No votes yet"}</span><strong>{f.length}</strong></li>; })}</ul></section>
+        <ul className="tally">{r.options.map((o) => { const f = favs(o); return <li key={o} className={top.includes(o) ? "top" : ""}><Art id={o} /><span><b>{outing(o).name}</b><Faces l={f.map((v) => v.person)} />{f.length ? names(f.map((v) => v.person)) : "No votes yet"}</span><strong>{f.length}</strong></li>; })}</ul></section>
       <section><h2>Who can book it</h2><p>{offers.length ? `${names(offers)} offered to book it.` : "Nobody has offered yet. If nobody does, each house books its own spot."}</p></section>
       <Notes l={votes} />
       {posting ? <Post r={r} run={run} busy={busy} option={top[0] ?? ""} offers={offers} tied={top.length > 1} />

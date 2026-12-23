@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { bestDays, everyone, iso, longDate, monthName, nextMonths, today, weekday, type FamilyState } from "./data";
+import { Faces } from "./Face";
 import { api, names, store, useAct } from "./shared";
 
 /** Everyone taps the days they're free. The more people free, the brighter the day. */
@@ -42,7 +43,7 @@ export function Calendar({ state, code, onState, leave }: { state: FamilyState; 
             <b>{d}</b><small>{n && !gone ? n : ""}</small></button>); })}
       </div>
       <div className="chips"><button type="button" aria-pressed={every(6).on} onClick={every(6).flip}>Every Saturday</button><button type="button" aria-pressed={every(0).on} onClick={every(0).flip}>Every Sunday</button>{mine.length > 0 && <button type="button" onClick={() => put([])}>Clear</button>}</div>
-      {top.length > 0 && <div className="best"><h3>Best days so far</h3><ul className="tally">{top.map((x, i) => <li key={x.date} className={i === 0 ? "top" : ""}><span><b>{longDate(x.date)}</b>{x.people.length === everyone().length ? "Works for everybody" : names(x.people)}</span><strong>{x.people.length}</strong></li>)}</ul></div>}
+      {top.length > 0 && <div className="best"><h3>Best days so far</h3><ul className="tally">{top.map((x, i) => <li key={x.date} className={i === 0 ? "top" : ""}><span><b>{longDate(x.date)}</b><Faces l={x.people} />{x.people.length === everyone().length ? "Works for everybody" : names(x.people)}</span><strong>{x.people.length}</strong></li>)}</ul></div>}
       <p className="hint">{filled.length ? `${names(filled)} ${filled.length === 1 ? "has" : "have"} filled in ${m}.` : `Nobody has filled in ${m} yet.`}{not.length > 0 && filled.length > 0 && ` Not yet: ${names(not)}.`}</p>
       <div className={draft ? "send" : "send still"}>{draft ? <button type="button" className="btn primary" onClick={() => void save()}>{busy ? <><i className="spin" />Saving…</> : `Save my ${m}`}</button>
         : sent ? <p className="ok">✓ Your {m} is saved.</p> : <button type="button" className="btn" onClick={() => void save([])}>I’m not free in {m}</button>}</div>

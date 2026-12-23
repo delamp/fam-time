@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Face } from "./Face";
 import { say, standalone, store } from "./shared";
 
 type Prompt = Event & { prompt: () => Promise<void>; userChoice?: Promise<{ outcome: string }> };
@@ -48,7 +49,7 @@ export function InstallSteps() {
 export function Welcome({ me, onDone }: { me: string; onDone: () => void }) {
   return (
     <main className="page narrow welcome">
-      <h1>Hi, {me}!</h1>
+      <Face who={me} big /><h1>Hi, {me}!</h1>
       <p>This link is just for you, so Fam Time always knows who you are. No password needed.</p>
       <section className="panel"><h2>Put it on your phone</h2><InstallSteps /></section>
       <p className="hint">{ios ? "Then open Fam Time from your home screen, like any other app." : "Then open it like any other app."}</p>
