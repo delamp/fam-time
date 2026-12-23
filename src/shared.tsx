@@ -119,7 +119,7 @@ export function calendarUrl(r: Result) {
   const day = r.date.replace(/-/g, ""), h = Number(r.time.slice(0, 2)), end = String(Math.min(h + 3, 23)).padStart(2, "0") + r.time.slice(3);
   return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: `Fam Time: ${x.name}`, dates: `${day}T${r.time.replace(":", "")}00/${day}T${end}00`, ctz: "America/New_York", location: where, details: r.dinner ? `Food after: ${r.dinner}` : "" })}`;
 }
-export const resultText = (r: Result) => `Fam Time is set! ${outing(r.option).name}, ${longDate(r.date)} at ${clock(r.time)}.${r.dinner ? ` Food after at ${r.dinner}.` : ""}${r.booker ? ` ${r.booker} is booking it.` : " Each house books its own spot."}${r.treat ? ` It’s on ${r.treat}.` : ""}`;
+export const resultText = (r: Result) => `Fam Time is set! ${outing(r.option).name}, ${longDate(r.date)} at ${clock(r.time)}.${r.dinner ? ` Food after at ${r.dinner}.` : ""}${r.booker ? ` ${r.booker} is handling the plans.` : " Each house books its own spot."}${r.treat ? ` It’s on ${r.treat}.` : ""}`;
 
 export const HOME = `${location.origin}${location.pathname}`;
 export const ownLink = (code: string) => `${HOME}#${code}`;

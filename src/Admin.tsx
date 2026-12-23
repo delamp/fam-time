@@ -126,7 +126,7 @@ function Live({ r, s, busy, menu }: Page & { r: Round; menu: ComponentChildren }
   const finding = r.stage === "dates", set = finding ? decided(r) : "", m = monthName(r.month), list = finding ? s.answers : s.votes, waiting = waitingOn(list);
   const opts = finding ? r.dates : r.options, who = (o: string) => list.filter((v) => (finding ? v.dates.includes(o) : v.favorite === o)), top = leaders(opts, who);
   const [pick, setPick] = useState(""), can = (o: string) => (finding ? list.filter((v) => !v.dates.includes(o)).map((v) => v.person) : []);
-  const offers = s.votes.filter((v) => v.canBook).map((v) => v.person), cant = finding ? [] : s.answers.filter((v) => !v.dates.includes(r.date)).map((v) => v.person);
+  const cant = finding ? [] : s.answers.filter((v) => !v.dates.includes(r.date)).map((v) => v.person);
   const label = (o: string) => (finding ? shortDate(o) : outing(o).name);
   return (
     <><Hero title={waiting.length ? `${list.length} of ${everyone().length} have ${finding ? "answered" : "voted"}` : `Everyone has ${finding ? "answered" : "voted"}!`} sub={`${finding ? `Finding a day in ${m}` : `Voting for ${shortDate(r.date)}`}. ${r.open ? `Open until ${shortDate(r.deadline)}.` : "It’s closed now."}`}><Roster done={list.map((v) => v.person)} onTap={Person1} word={finding ? "answered" : "voted"} /></Hero>
@@ -137,7 +137,7 @@ function Live({ r, s, busy, menu }: Page & { r: Round; menu: ComponentChildren }
           <div className="choices" role="radiogroup">{opts.map((o) => { const f = who(o), no = can(o); return (
             <button key={o} type="button" role="radio" aria-checked={pick === o} className={top.includes(o) ? "top" : ""} onClick={() => setPick(pick === o ? "" : o)}>
               {!finding && <Art id={o} />}<span><b>{finding ? longDate(o) : outing(o).name}</b><Faces l={f.map((v) => v.person)} /><small>{f.length === everyone().length ? (finding ? "Works for everybody" : "Everybody’s favorite") : f.length ? names(f.map((v) => v.person)) : finding ? "Nobody yet" : "No votes yet"}{no.length > 0 && f.length > 0 && <><br />Can’t: {names(no)}</>}</small></span><strong>{f.length}</strong></button>); })}</div>
-          {!finding && <p className="hint">{offers.length ? `${names(offers)} offered to book it.` : "Nobody has offered to book it yet."}{cant.length > 0 && ` ${names(cant)} can’t make ${shortDate(r.date)}.`}</p>}</section>
+          {cant.length > 0 && <p className="hint">{names(cant)} can’t make {shortDate(r.date)}.</p>}</section>
         {list.some((v) => v.note) && <section><h2>Notes</h2>{list.filter((v) => v.note).map((v) => <p key={v.person} className="said"><Face who={v.person} /><span><b>{v.person}</b> {v.note}</span></p>)}</section>}
         {menu}
       </main>
@@ -201,15 +201,15 @@ function StartVote({ date, r, run, busy }: Page & { date: string; r: Round }) {
 
 /** The last look before the family sees it. Everything is filled in already. */
 function Post({ pick, r, s, run, busy }: Page & { pick: string; r: Round }) {
-  const set = r.stage === "dates", option = set ? decided(r) : pick, date = set ? pick : r.date, x = outing(option), offers = s.votes.filter((v) => v.canBook).map((v) => v.person);
-  const [t, setT] = useState(x.meet), [e, setE] = useState(""), [n, setN] = useState(""), [k, setK] = useState(offers[0] ?? ""), [w, setW] = useState(set && s.first?.outing === option ? s.first.treat : "");
+  const set = r.stage === "dates", option = set ? decided(r) : pick, date = set ? pick : r.date, x = outing(option);
+  const [t, setT] = useState(x.meet), [e, setE] = useState(""), [n, setN] = useState(""), [k, setK] = useState(s.links[0]?.person ?? ""), [w, setW] = useState(set && s.first?.outing === option ? s.first.treat : "");
   const list = DINNERS[x.area] ?? [];
   return (
     <form onSubmit={(v) => { v.preventDefault(); void run({ action: "post", roundId: r.id, option, date, time: t, dinner: e, note: n, booker: k, treat: w }, "Posted. Now text the family.").then((ok) => { if (ok) void go("manage"); }); }}>
       <Hero up="manage" title="One last look" sub={`${x.name}, ${longDate(date)}`} />
       <main className="page">
         <label className="field">Meet there at<input type="time" required value={t} onChange={(v) => setT(v.currentTarget.value)} /></label>
-        <label className="field">Who’s booking it?<select value={k} onChange={(v) => setK(v.currentTarget.value)}><option value="">Each house books its own</option>{everyone().map((p) => <option key={p} value={p}>{p}{offers.includes(p) ? " (offered)" : ""}</option>)}</select></label>
+        <label className="field">Who’s handling it?<select value={k} onChange={(v) => setK(v.currentTarget.value)}><option value="">Each house books its own</option>{everyone().map((p) => <option key={p} value={p}>{p}</option>)}</select></label>
         <label className="field">Who’s paying?<select value={w} onChange={(v) => setW(v.currentTarget.value)}><option value="">Each house covers its own</option>{[...PEOPLE.map(names), ...everyone()].map((p) => <option key={p} value={p}>It’s on {p}</option>)}</select></label>
         <fieldset><legend>Food after?</legend>{list.length > 0 && <div className="chips">{list.map((p) => <button type="button" key={p} aria-pressed={e === p} onClick={() => setE(e === p ? "" : p)}>{p}</button>)}</div>}<label className="field"><span className="sr">Somewhere else</span><input maxLength={90} placeholder="Somewhere else" value={list.includes(e) ? "" : e} onChange={(v) => setE(v.currentTarget.value)} /></label></fieldset>
         <Note label="Note to everyone" open="Add a note" value={n} set={setN} max={400} /></main>
@@ -258,7 +258,7 @@ function Person({ who, s, run, busy }: Page & { who: string }) {
         {r && old && <p>{finding ? (old.dates.length ? `Can make ${names(old.dates.map(shortDate))}.` : `Can’t make any of the days in ${monthName(r.month)}.`) : `Voted for ${outing(old.favorite).name}.`}{old.note && ` “${old.note}”`}</p>}
         {x.at === 0 ? <button className="btn primary" onClick={() => void shareText(invite(x))}>Text {who} the link</button> : nudge && <button className="btn primary" onClick={() => void shareText(`${askText(r)} ${ownLink(x.code)}`)}>Text {who} a reminder</button>}
         {r && (show !== "answer" ? <button className="btn" onClick={() => setShow("answer")}>{old ? `Change ${who}’s answer` : `Answer for ${who}`}</button>
-          : <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action: "enter", roundId: r.id, person: who, favorite: f, canBook: old?.canBook ?? false, dates: d, note: old?.note ?? "" }, `${who}’s answer is saved.`).then((ok) => { if (ok) setShow(""); }); }}>
+          : <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action: "enter", roundId: r.id, person: who, favorite: f, dates: d, note: old?.note ?? "" }, `${who}’s answer is saved.`).then((ok) => { if (ok) setShow(""); }); }}>
             <h2>{finding ? `Which days work for ${who}?` : `What’s ${who}’s favorite?`}</h2>
             <div className="dates">{(finding ? r.dates : r.options).map((o) => <label key={o} className="pick"><input type={finding ? "checkbox" : "radio"} name="fav" checked={finding ? d.includes(o) : f === o} onChange={() => (finding ? setD(d.includes(o) ? d.filter((y) => y !== o) : [...d, o]) : setF(o))} /><span>{finding ? longDate(o) : outing(o).name}</span></label>)}</div>
             {finding && <p className="hint">Leave them all blank if {who} can’t make it.</p>}

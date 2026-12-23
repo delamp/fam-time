@@ -8,8 +8,8 @@ import { go, type Tab } from "./nav";
 import { ApiError, Loading, api, calendarUrl, changeCount, hush, learn, names, say, standalone, store, useAct } from "./shared";
 import { Dock, Going, Hero, Note, Roster, TabBar } from "./Ui";
 
-type Draft = { favorite: string; canBook: boolean; dates: string[]; out: boolean; note: string };
-const empty: Draft = { favorite: "", canBook: false, dates: [], out: false, note: "" };
+type Draft = { favorite: string; dates: string[]; out: boolean; note: string };
+const empty: Draft = { favorite: "", dates: [], out: false, note: "" };
 type Put = (s: FamilyState) => void;
 /** The last thing this phone saw, so the app opens right away instead of on a spinner. */
 const kept = (code: string): FamilyState | null => { try { const x = JSON.parse(store.get("fam-last") || "null") as { code: string; s: FamilyState } | null; if (!x || x.code !== code) return null; learn(x.s); return x.s; } catch { return null; } };
@@ -101,7 +101,7 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
   const finding = r.stage === "dates", m = monthName(r.month), set = finding ? decided(r) : "", me = state.me, mine = state.mine, key = `fam-${r.stage}-${r.id}-${me}`;
   // Days they already marked free on the calendar start out ticked.
   const marked = finding ? r.dates.filter((x) => state.free.some((f) => f.person === me && x.startsWith(f.month) && f.days.includes(Number(x.slice(8))))) : [];
-  const from = (): Draft => (mine ? { favorite: mine.favorite, canBook: mine.canBook, dates: mine.dates, out: finding && !mine.dates.length, note: mine.note } : { ...empty, dates: marked });
+  const from = (): Draft => (mine ? { favorite: mine.favorite, dates: mine.dates, out: finding && !mine.dates.length, note: mine.note } : { ...empty, dates: marked });
   const half = () => { try { return JSON.parse(store.get(key) || "null") as Draft | null; } catch { return null; } };
   const [d, setD] = useState<Draft>(() => half() ?? from()), [editing, setEditing] = useState(() => !mine || !!half());
   const [error, setError] = useState(""), [failed, setFailed] = useState(false), { busy, act } = useAct();
@@ -112,7 +112,7 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
     setError(""); setFailed(false);
     await act("Sending your answer…", async () => {
       try {
-        const s = await api<FamilyState>({ action: r.stage, code, roundId: r.id, favorite: d.favorite, canBook: d.canBook, dates: d.dates, note: d.note });
+        const s = await api<FamilyState>({ action: r.stage, code, roundId: r.id, favorite: d.favorite, dates: d.dates, note: d.note });
         store.set(key, ""); setEditing(false); onState(s); scrollTo({ top: 0 });
         return "Saved. You’re all set.";
       } catch (e) {
@@ -124,7 +124,7 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
   }
   const waiting = everyone().filter((h) => !state.voted.includes(h));
   if (!editing) return (
-    <><Hero title={`You’re all set, ${me}`} sub={finding ? (d.dates.length ? `You can make ${names(d.dates.map(shortDate))}.` : `You can’t make ${m}.`) : `You voted for ${outing(d.favorite).name}.${d.canBook ? " You offered to book it." : ""}`}><Roster done={state.voted} /></Hero>
+    <><Hero title={`You’re all set, ${me}`} sub={finding ? (d.dates.length ? `You can make ${names(d.dates.map(shortDate))}.` : `You can’t make ${m}.`) : `You voted for ${outing(d.favorite).name}.`}><Roster done={state.voted} /></Hero>
       <main className="page"><p>{waiting.length ? `Still waiting on ${names(waiting)}.` : "Everyone has answered."} {finding && !set ? "Once we have a day, you’ll vote on what to do right here." : "The plan will show up right here."}</p>
         {set && <Going id={set} />}<button className="btn" onClick={() => setEditing(true)}>Change my answer</button></main></>
   );
@@ -140,8 +140,7 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
         : <><fieldset><legend className="sr">Your favorite</legend><div className="cards">{r.options.map((id) => { const x = outing(id); return (
             <div key={id} className={"card" + (d.favorite === id ? " on" : "")}><label><input type="radio" name="fav" checked={d.favorite === id} onChange={() => change({ favorite: id })} /><Art id={id} />
               <span className="card-text"><b>{x.name}</b>{x.lead && <span>{x.lead}</span>}{x.cost && <span className="facts">{[x.cost, x.io, at >= 0 && drives(id).length ? `${drives(id)[at]} min from ${HOUSES[at]}` : "", x.kid].filter(Boolean).map((f) => <span key={f}>{f}</span>)}</span>}</span></label>
-              {x.url && <a href={x.url} target="_blank" rel="noreferrer">See their website</a>}</div>); })}</div></fieldset>
-          <label className="pick"><input type="checkbox" checked={d.canBook} onChange={(e) => change({ canBook: e.currentTarget.checked })} /><span>I can book it for everyone</span></label></>}
+              {x.url && <a href={x.url} target="_blank" rel="noreferrer">See their website</a>}</div>); })}</div></fieldset></>}
         <Note label="Anything we should know?" open="Add a note" value={d.note} set={(note) => change({ note })} />
       </main>
       <Dock>{error && <p className="err" role="alert">{error}</p>}
@@ -163,7 +162,7 @@ export function Plan({ r, me, children }: { r: Result; me: string; children?: pr
         <dl className="facts-list">
           {x.place && <div><dt>Where</dt><dd><a href={map} target="_blank" rel="noreferrer">{x.place}</a></dd></div>}
           {r.dinner && <div><dt>Food after</dt><dd>{r.dinner}</dd></div>}
-          <div><dt>Booking</dt><dd>{r.booker ? `${r.booker} is booking it` : "Each house books its own spot"}</dd></div>
+          <div><dt>Planning</dt><dd>{r.booker ? `${r.booker} is handling it` : "Each house books its own spot"}</dd></div>
           {r.treat && <div><dt>Paying</dt><dd>It’s on {r.treat}</dd></div>}
         </dl>
         {r.note && <p className="note">{r.note}</p>}
