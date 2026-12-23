@@ -20,8 +20,8 @@ section, .page > form, .panel, fieldset { display: grid; gap: 14px; grid-templat
 .hero p { font-size: 1.0625rem; max-width: 34em; } .hero :focus-visible { outline-color: #fff; } .hero.has-row .hero-in { padding-bottom: 0; }
 .up { font: 600 1.0625rem/1 "Instrument Sans", system-ui, sans-serif; color: #fff; background: none; border: 0; min-height: 44px; padding: 0 14px 0 0; margin: -10px 0 -4px -6px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; } .up svg { width: 26px; height: 26px; }
 .deco { position: absolute; inset: 0 0 auto; width: 100%; pointer-events: none; }
-[data-theme=christmas] .hero .hero-in { padding-top: calc(56px + env(safe-area-inset-top)); } .lights { top: env(safe-area-inset-top); height: 48px; } .deco .b1, .deco .b2 { animation: glow 3.6s ease-in-out infinite; } .deco .b2 { animation-delay: -1.8s; }
-[data-theme=winter] .hero .hero-in { padding-bottom: 40px; } [data-theme=winter] .hero.has-row .hero-in { padding-bottom: 0; } .deco:not(.lights) { height: 140px; } .snow { position: absolute; z-index: 2; left: 0; bottom: -1px; width: 100%; height: 24px; }
+[data-theme=christmas] .hero .hero-in { padding-top: calc(56px + env(safe-area-inset-top)); } .lights { top: env(safe-area-inset-top); height: 48px; display: flex; overflow: hidden; } .lights svg { width: 400px; height: 44px; flex: none; } .deco .b1, .deco .b2 { animation: glow 3.6s ease-in-out infinite; } .deco .b2 { animation-delay: -1.8s; }
+[data-theme=winter] .hero .hero-in { padding-bottom: 40px; } [data-theme=winter] .hero.has-row .hero-in { padding-bottom: 0; } .deco:not(.lights) { left: auto; right: 0; width: min(400px, 100%); height: 120px; } .snow { position: absolute; z-index: 2; left: 0; bottom: -1px; width: 100%; height: 24px; }
 
 /* ---- The family. Faces pop up from behind the edge once they answer. */
 .face { width: 32px; height: 32px; border-radius: 50%; flex: none; display: block; } .face.big { width: 92px; height: 92px; box-shadow: 0 0 0 4px var(--glow); margin: 4px; animation: hop .5s .1s ease-out; } .faces { display: flex !important; flex-wrap: wrap; gap: 4px; margin: 5px 0; }
