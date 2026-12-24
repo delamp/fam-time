@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Calendar } from "./Cal";
 import { HOUSES, PLACE, dayWords, ranked, clock, decided, drives, everyone, runsIt, faceOf, homeOf, longDate, lookNow, monthName, outing, shortDate, style, today, wearer, type FamilyState, type Result, type Round } from "./data";
 import { ICONS, IconGrid } from "./Face";
+import { Guide, seenGuide } from "./Guide";
 import { Install, Welcome, canInstall, wearIcon } from "./Install";
 import { Art } from "./Art";
 import { go, type Tab } from "./nav";
@@ -23,6 +24,7 @@ export function FamilyPage({ code: linkCode, tab }: { code: string; tab: Tab }) 
   const [code, setCode] = useState(first), [state, setS] = useState<FamilyState | null>(() => kept(first));
   const [typed, setTyped] = useState(""), [error, setError] = useState(""), [needCode, setNeedCode] = useState(!first);
   const [welcome, setWelcome] = useState(() => canInstall() && !store.get("fam-welcome"));
+  const [guide, setGuide] = useState(() => !seenGuide());
   const { busy, act } = useAct();
   const setState = (s: FamilyState, c = code) => { setS(s); store.set("fam-last", JSON.stringify({ code: c, s })); };
   const load = useCallback(async (c: string) => {
@@ -61,14 +63,15 @@ export function FamilyPage({ code: linkCode, tab }: { code: string; tab: Tab }) 
   const name = /^([a-z]+)-/.exec(code)?.[1] ?? "", hello = name && !error ? `${welcome ? "Hi" : "Hey"}, ${name[0].toUpperCase()}${name.slice(1)}!` : "Cook Fam Time";
   if (!state) return <><Hero title={hello} icon={error ? "" : new URLSearchParams(location.search).get("i") ?? ""} /><main className="page">{error ? <><p className="err" role="alert">{error}</p><button className="btn primary" onClick={() => { setError(""); void load(first); }}>Try again</button></> : <><Loading text="Loading the latest…" /><div className="bones" aria-hidden="true"><i /><i /><i /><i /></div></>}</main></>;
   if (welcome) return <Welcome me={state.me} onDone={() => { setWelcome(false); scrollTo(0, 0); }} />;
+  if (guide) return <Guide me={state.me} onDone={() => { setGuide(false); scrollTo(0, 0); }} />;
   return <>
-    {tab === "cal" ? <Calendar state={state} code={code} onState={setState} /> : tab === "me" ? <Me state={state} code={code} onState={setState} /> : <Home state={state} code={code} onState={setState} />}
+    {tab === "cal" ? <Calendar state={state} code={code} onState={setState} /> : tab === "me" ? <Me state={state} code={code} onState={setState} onGuide={() => { scrollTo(0, 0); setGuide(true); }} /> : <Home state={state} code={code} onState={setState} />}
     <TabBar tab={tab} me={state.me} manage={runsIt(state.me)} />
   </>;
 }
 
 /** Your own page: your icon, your phone, and nothing else to look past. */
-function Me({ state, code, onState }: { state: FamilyState; code: string; onState: Put }) {
+function Me({ state, code, onState, onGuide }: { state: FamilyState; code: string; onState: Put; onGuide: () => void }) {
   const me = state.me, [open, setOpen] = useState(false), { busy, act } = useAct();
   const pick = (id: string) => (faceOf(me) === id ? setOpen(false) : void act("Changing your icon…", async () => { onState(await api<FamilyState>({ action: "face", code, face: id })); setOpen(false); scrollTo({ top: 0, behavior: "smooth" }); return "That’s you now."; }));
   return (
@@ -76,6 +79,7 @@ function Me({ state, code, onState }: { state: FamilyState; code: string; onStat
       <main className="page" inert={busy} aria-busy={busy}>
         <section>{open ? <><h2>Pick your icon</h2><p className="hint">Faded ones belong to someone else.</p><IconGrid ids={ICONS.map((x) => x.id).filter((x) => !style().hidden.includes(x) || faceOf(me) === x)} on={(x) => faceOf(me) === x} off={(x) => { const w = wearer(x); return w && w !== me ? w : ""; }} onPick={pick} /><button type="button" className="btn" onClick={() => setOpen(false)}>Keep the one I have</button></>
           : <button type="button" className="btn" onClick={() => setOpen(true)}>Change my icon</button>}</section>
+        {!open && <button type="button" className="btn" onClick={onGuide}>Replay the guide</button>}
         <Install />
         <p className="hint">Not {me}? Open your own link instead.</p>
       </main></>
