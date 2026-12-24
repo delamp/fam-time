@@ -26,7 +26,8 @@ export function Hero({ title, sub, up, children, face, icon }: { title: Componen
 }
 /** The whole family. Everyone shows in full. The ones who answered are lit up. */
 export function Roster({ done, onTap, word = "answered" }: { done: string[]; onTap?: (p: string) => void; word?: string }) {
-  return <ul className="roster">{everyone().map((p) => { const on = done.includes(p), label = `${p}, ${on ? word : `hasn’t ${word} yet`}`; return <li key={p} className={on ? "up-now" : ""}>{onTap ? <button type="button" aria-label={label} onClick={() => onTap(p)}><Face who={p} /></button> : <span role="img" aria-label={label}><Face who={p} /></span>}</li>; })}</ul>;
+  const all = everyone(), half = Math.ceil(all.length / 2);
+  return <div className="rosters">{[all.slice(0, half), all.slice(half)].map((l, i) => <ul key={i} className="roster" style={{ gridTemplateColumns: `repeat(${half}, minmax(0, 1fr))` }}>{l.map((p) => { const on = done.includes(p), label = `${p}, ${on ? word : `hasn’t ${word} yet`}`; return <li key={p} className={on ? "up-now" : ""}>{onTap ? <button type="button" aria-label={label} onClick={() => onTap(p)}><Face who={p} /></button> : <span role="img" aria-label={label}><Face who={p} /></span>}</li>; })}</ul>)}</div>;
 }
 const T: Record<Tab, [string, ComponentChildren]> = {
   next: ["Home", <path d="M4 11.500 12 4.500l8 7V20h-5.500v-5h-5v5H4Z" />], cal: ["Calendar", <><rect x="4" y="5.500" width="16" height="14.500" rx="2.500" /><path d="M4 10.500h16M8.500 3v4M15.500 3v4" /></>],

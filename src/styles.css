@@ -136,3 +136,7 @@ body.covered { overflow: hidden; } .more { position: fixed; inset: 0; z-index: 6
 /* ---- Faces big enough to tell apart */
 .faces { gap: 6px; margin: 8px 0; } .faces .face { width: 44px; height: 44px; } .who ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; } .who li { gap: 10px; min-width: 0; } .who li .face { width: 58px; height: 58px; }
 .whole { gap: 3px; margin: 0 -9px; } .whole .day { min-height: 60px; padding: 5px 0 4px; } .tiny { grid-template-columns: 1fr; gap: 2px; } .tiny .face { max-width: 36px; } .tiny i { font-size: 1rem; line-height: 1.1; }
+/* Two rows, so every face is big enough to know. */
+.rosters { width: 100%; max-width: 440px; } .roster { gap: 10px; } .roster .face { max-width: 68px; margin: 0 auto; } .panel .roster + .roster { margin-top: 12px; }
+[data-theme=christmas] .hero .roster { margin: 6px 0 16px; } [data-theme=christmas] .hero .roster + .roster { margin-bottom: 24px; } [data-theme=winter] .hero .roster { gap: 10px; }
+[data-theme=christmas] .hero .roster li:not(.up-now) .face, .hero .roster li:not(.up-now) .face { opacity: .88; filter: grayscale(.45) brightness(.88); }
