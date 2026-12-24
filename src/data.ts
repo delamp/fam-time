@@ -135,7 +135,7 @@ export type Result = { option: string; date: string; time: string; dinner: strin
 /** Each month goes from "dates" to "vote" to "posted", or gets skipped. */
 export type Round = {
   id: string; month: string; stage: "dates" | "vote" | "posted" | "skipped"; open: boolean; note: string;
-  deadline: string; dates: string[]; date: string; options: string[]; result: Result | null; createdAt: number;
+  deadline: string; dates: string[]; date: string; options: string[]; result: Result | null; createdAt: number; treat?: string;
 };
 export type FamilyState = { me: string; round: Round | null; voted: string[]; mine: Answer | null; standing?: Stand[]; past: Result[]; free: Free[] };
 export type AdminState = { round: Round | null; answers: Answer[]; votes: Answer[]; past: Result[]; free: Free[]; links: PersonLink[]; first?: { outing: string; note: string; treat: string } | null };

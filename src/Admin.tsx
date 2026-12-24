@@ -75,14 +75,14 @@ export function AdminPage({ s: at }: { s: string }) {
   const body = page === "people" ? <People {...p} /> : page === "person" && everyone().includes(arg) ? <Person key={arg} who={arg} {...p} /> : page === "look" ? <Look {...p} /> : page === "icons" ? <IconList {...p} />
     : page === "passcode" ? <Passcode {...p} onOut={() => { store.set("fam-token", ""); setS(null); setMode("login"); void go("manage"); }} />
     : page === "plan" && !live ? <Start step={arg} {...p} /> : page === "vote" && r?.stage === "dates" && !decided(r) ? <StartVote key={arg} date={arg} r={r} {...p} />
-    : page === "post" && live && r ? <Post key={arg} pick={at.slice(5)} r={r} {...p} /> : page === "more" && r ? <More r={r} {...p} /> : page === "days" && r?.stage === "dates" ? <Days key={r.id} r={r} {...p} /> : null;
-  return <><div inert={busy} aria-busy={busy}>{body ?? <ManageHome {...p} />}</div>{!(body && ["plan", "vote", "post", "days"].includes(page)) && Bar}</>;
+    : page === "post" && live && r ? <Post key={arg} pick={at.slice(5)} r={r} {...p} /> : page === "more" && r ? <More r={r} {...p} /> : page === "treat" && r && (decided(r) || r.result) ? <Treat key={r.id} r={r} {...p} /> : page === "days" && r?.stage === "dates" ? <Days key={r.id} r={r} {...p} /> : null;
+  return <><div inert={busy} aria-busy={busy}>{body ?? <ManageHome {...p} />}</div>{!(body && ["plan", "vote", "post", "days", "treat"].includes(page)) && Bar}</>;
 }
 
 const waitingOn = (l: Answer[]) => everyone().filter((h) => !l.some((v) => v.person === h));
 /** The message that goes with the answer we're waiting for. */
 const askText = (r: Round) => { const m = monthName(r.month), set = decided(r), by = shortDate(r.deadline);
-  return r.stage === "vote" ? `Fam Time is on for ${longDate(r.date)}! Rank your top three things to do by ${by}:` : `Fam Time: ${set ? `we’re doing ${outing(set).name} in ${m}!` : `are we doing something in ${m}?`} Tap the days that work for you, favorite first, by ${by}:`; };
+  return r.stage === "vote" ? `Fam Time is on for ${longDate(r.date)}! Rank your top three things to do by ${by}:` : `Fam Time: ${set ? `we’re doing ${outing(set).name} in ${m}!${r.treat ? ` It’s on ${r.treat}.` : ""}` : `are we doing something in ${m}?`} Tap the days that work for you, favorite first, by ${by}:`; };
 const invite = (x: PersonLink) => `Hey ${x.person}! This is your own link to Fam Time, where we pick what we’re doing next. Tap it and follow the steps to put it on your phone. It’s just for you, so please don’t forward it: ${ownLink(x.code)}`;
 const LOOKS = { christmas: "Christmas", winter: "Winter", base: "Everyday" };
 const Person1 = (p: string) => void go("manage", "person:" + p);
@@ -93,6 +93,7 @@ function ManageHome({ s, run, busy }: Page) {
   const over = !!r?.result && r.result.date < today(), live = !!r && (r.stage === "dates" || r.stage === "vote");
   const Menu = (
     <ul className="menu">
+      {r && ((r.stage === "dates" && decided(r)) || (r.result && r.result.date >= today())) && <Row title="Who’s paying" sub={(r.result?.treat ?? r.treat) ? `It’s on ${r.result?.treat ?? r.treat}` : "Each house covers its own"} icon={<Pic d="M3 7h18v11H3zM3 11h18M7 15h4" />} onClick={() => void go("manage", "treat")} />}
       {r?.stage === "dates" && <Row title="Add or remove days" sub={`${r.dates.length} ${r.dates.length === 1 ? "day" : "days"} to pick from`} icon={<Pic d="M4 5.500h16V20H4zM4 10h16M8.500 3v4M15.500 3v4M12 12.500v5M9.500 15h5" />} onClick={() => void go("manage", "days")} />}
       {live && <Row title={`Change or delete ${monthName(r.month)}`} sub="Deadline, skip it, start over" icon={<Pic d="M4 20l1-5L16.500 3.500l4 4L9 19zM14 6l4 4" />} onClick={() => void go("manage", "more")} />}
       <Row title="The family" sub={inn.length === everyone().length ? "Everyone’s in" : `${inn.length} of ${everyone().length} have opened their link`} icon={<Pic d="M8.500 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20q.5-6 6-6t6 6M15.500 11a3 3 0 1 0 0-6M17 14.500q4 .5 4.500 5.500" />} onClick={() => void go("manage", "people")} />
@@ -131,7 +132,7 @@ function Live({ r, s, busy, menu }: Page & { r: Round; menu: ComponentChildren }
     <><Hero title={waiting.length ? `${list.length} of ${everyone().length} have ${finding ? "answered" : "voted"}` : `Everyone has ${finding ? "answered" : "voted"}!`} sub={`${finding ? `Finding a day in ${m}` : `Voting for ${shortDate(r.date)}`}. ${r.open ? `Open until ${shortDate(r.deadline)}.` : "It’s closed now."}`}><Roster done={list.map((v) => v.person)} onTap={Person1} word={finding ? "answered" : "voted"} /></Hero>
       <main className="page">
         {r.open && waiting.length > 0 && <section><button className={list.length < everyone().length / 2 && !pick ? "btn primary" : "btn"} onClick={() => void shareText(`${askText(r)} ${HOME}`)}>{list.length ? "Text the group a reminder" : "Text the family group"}</button><p className="hint">Or tap a face to text just that person.</p></section>}
-        {set && <Going id={set} />}
+        {set && <Going id={set} treat={r.treat} />}
         <section><h2>{finding ? "Tap the day we’re going with" : "Tap the outing we’re going with"}</h2>
           <div className="choices" role="radiogroup">{order.filter((x, i) => all || order.length <= 8 || i < 6 || x.id === pick).map((x) => { const o = x.id, no = can(o); return (
             <button key={o} type="button" role="radio" aria-checked={pick === o} className={x.top ? "top" : ""} onClick={() => setPick(pick === o ? "" : o)}>
@@ -171,6 +172,7 @@ function Start({ step, s, run, busy }: Page & { step: string }) {
   const [pick, setPick] = useSaved("fam-new-pick", plan?.outing ?? ""), [other, setOther] = useSaved("fam-new-other", ""), [note, setNote] = useSaved("fam-new-note", plan?.note ?? "");
   const [month, setMonth] = useSaved("fam-new-month", all.find((x) => x > last && x > all[0]) ?? all[1]), [days, setDays] = useSaved<string[]>("fam-new-days", []), [by, setBy] = useSaved("fam-new-by", "");
   const at = Math.max(0, all.indexOf(month)), dates = days.filter((x) => x.startsWith(all[at]) && x >= today()).sort(), what = pick === "other" ? "custom:" + other.trim() : pick;
+  const [treat, setTreat] = useSaved("fam-new-treat", plan?.treat ?? "");
   const [voting, setVoting] = useState(!pick), limit = dates[0] ?? "", until = by && by >= today() && (!limit || by <= limit) ? by : soon(limit), m = monthName(all[at]);
   const free = s.free, best = bestDays(free, all[at]).slice(0, 3);
   const tap = (d: number) => { const x = iso(all[at], d); if (days.includes(x)) setDays(days.filter((y) => y !== x)); else setDays([...days, x]); };
@@ -182,9 +184,9 @@ function Start({ step, s, run, busy }: Page & { step: string }) {
   );
   if (step === "3" && dates.length) return (
     <><Hero up="manage" title="When do you need answers?" sub={`You’re asking about ${dayWords(dates, names)}.`} />
-      <main className="page">{pick && <Going id={what} />}<By label="Answer by" value={until} set={setBy} limit={limit} />
+      <main className="page">{pick && <><Going id={what} treat={treat} /><Payer value={treat} set={setTreat} /></>}<By label="Answer by" value={until} set={setBy} limit={limit} />
         <Note label="Message to everyone" open="Add a message" value={note} set={setNote} max={400} /></main>
-      <Dock bar={false}><button className="btn primary" disabled={busy} onClick={() => void run({ action: "create", month: all[at], dates, deadline: until, note, pick: pick ? what : "" }, "It’s live. Now text the family.").then((ok) => { if (ok) { ["pick", "other", "note", "month", "days", "by"].forEach((x) => store.set("fam-new-" + x, "")); void go("manage"); } })}>Ask the family</button><p className="hint">Nobody gets a message until you text them.</p></Dock></>
+      <Dock bar={false}><button className="btn primary" disabled={busy} onClick={() => void run({ action: "create", month: all[at], dates, deadline: until, note, pick: pick ? what : "", treat: pick ? treat : "" }, "It’s live. Now text the family.").then((ok) => { if (ok) { ["pick", "other", "note", "month", "days", "by", "treat"].forEach((x) => store.set("fam-new-" + x, "")); void go("manage"); } })}>Ask the family</button><p className="hint">Nobody gets a message until you text them.</p></Dock></>
   );
   const ready = voting || (pick === "other" ? other.trim().length > 1 : !!pick);
   return (
@@ -219,9 +221,19 @@ function StartVote({ date, r, run, busy }: Page & { date: string; r: Round }) {
 }
 
 /** The last look before the family sees it. Everything is filled in already. */
+const Payer = ({ value, set }: { value: string; set: (x: string) => void }) => <label className="field">Who’s paying?<select value={value} onChange={(v) => set(v.currentTarget.value)}><option value="">Each house covers its own</option>{[...PEOPLE.map(names), ...everyone()].map((p) => <option key={p} value={p}>It’s on {p}</option>)}</select></label>;
+/** Say who's paying before the plan is posted, so the family sees it while they pick days. */
+function Treat({ r, run, busy }: Page & { r: Round }) {
+  const id = r.result?.option ?? decided(r), was = r.result?.treat ?? r.treat ?? "", [w, setW] = useState(was);
+  return (
+    <><Hero up="manage" title="Who’s paying?" sub="If someone’s covering everybody, the family sees a “Paid for!” stamp." />
+      <main className="page"><Going id={id} treat={w} /><Payer value={w} set={setW} /></main>
+      <Dock bar={false}><button className="btn primary" disabled={busy || w === was} onClick={() => void run({ action: "treat", roundId: r.id, treat: w }, w ? `Stamped. It’s on ${w}.` : "The stamp is off.").then((ok) => { if (ok) void go("manage"); })}>{w === was ? "Nothing changed yet" : "Save"}</button></Dock></>
+  );
+}
 function Post({ pick, r, s, run, busy }: Page & { pick: string; r: Round }) {
   const set = r.stage === "dates", option = set ? decided(r) : pick, date = set ? pick : r.date, x = outing(option);
-  const [t, setT] = useState(x.meet), [e, setE] = useState(""), [n, setN] = useState(""), [k, setK] = useState(s.links[0]?.person ?? ""), [w, setW] = useState(set && s.first?.outing === option ? s.first.treat : "");
+  const [t, setT] = useState(x.meet), [e, setE] = useState(""), [n, setN] = useState(""), [k, setK] = useState(s.links[0]?.person ?? ""), [w, setW] = useState(r.treat || (set && s.first?.outing === option ? s.first.treat : ""));
   const list = DINNERS[x.area] ?? [];
   return (
     <form onSubmit={(v) => { v.preventDefault(); void run({ action: "post", roundId: r.id, option, date, time: t, dinner: e, note: n, booker: k, treat: w }, "Posted. Now text the family.").then((ok) => { if (ok) void go("manage"); }); }}>
@@ -229,7 +241,7 @@ function Post({ pick, r, s, run, busy }: Page & { pick: string; r: Round }) {
       <main className="page">
         <label className="field">Meet there at<input type="time" required value={t} onChange={(v) => setT(v.currentTarget.value)} /></label>
         <label className="field">Who’s handling it?<select value={k} onChange={(v) => setK(v.currentTarget.value)}><option value="">Each house books its own</option>{everyone().map((p) => <option key={p} value={p}>{p}</option>)}</select></label>
-        <label className="field">Who’s paying?<select value={w} onChange={(v) => setW(v.currentTarget.value)}><option value="">Each house covers its own</option>{[...PEOPLE.map(names), ...everyone()].map((p) => <option key={p} value={p}>It’s on {p}</option>)}</select></label>
+        <Payer value={w} set={setW} />
         <fieldset><legend>Food after?</legend>{list.length > 0 && <div className="chips">{list.map((p) => <button type="button" key={p} aria-pressed={e === p} onClick={() => setE(e === p ? "" : p)}>{p}</button>)}</div>}<label className="field"><span className="sr">Somewhere else</span><input maxLength={90} placeholder="Somewhere else" value={list.includes(e) ? "" : e} onChange={(v) => setE(v.currentTarget.value)} /></label></fieldset>
         <Note label="Note to everyone" open="Add a note" value={n} set={setN} max={400} /></main>
       <Dock bar={false}><button className="btn primary" disabled={busy}>Post the plan</button></Dock></form>

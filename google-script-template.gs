@@ -12,7 +12,7 @@ var PEOPLE = [];
 var DRIVES = {};
 var FIRST = null;
 var TABS = {
-  Rounds: ['id', 'created', 'month', 'stage', 'closed', 'deadline', 'dates', 'date', 'options', 'note', 'result'],
+  Rounds: ['id', 'created', 'month', 'stage', 'closed', 'deadline', 'dates', 'date', 'options', 'note', 'result', 'treat'],
   Dates: ['round', 'person', 'dates', 'note', 'device', 'updated'],
   Votes: ['round', 'person', 'favorite', 'canbook', 'note', 'device', 'updated'],
   Free: ['person', 'month', 'days', 'updated']
@@ -142,7 +142,16 @@ function change_(b) {
       deadline_(b.deadline, dates[0]);
       // One outing here means it's already decided, so there's no vote.
       var known = options_(b.pick ? [b.pick] : []);
-      append_('Rounds', [Utilities.getUuid(), String(Date.now()), b.month, 'dates', '', b.deadline, JSON.stringify(dates), '', JSON.stringify(known), text_(b.note, 400), '']);
+      append_('Rounds', [Utilities.getUuid(), String(Date.now()), b.month, 'dates', '', b.deadline, JSON.stringify(dates), '', JSON.stringify(known), text_(b.note, 400), '', known.length ? text_(b.treat, 60) : '']);
+      break;
+    case 'treat':
+      // Someone is paying for everybody. Shown on the outing right away. Empty takes it off.
+      r = round_(b.roundId);
+      if (r.options.length !== 1 && r.stage !== 'posted') throw oops_('Pick the outing first.');
+      put_(tab_('Rounds'), 1, TABS.Rounds.indexOf('treat') + 1, ['treat']);
+      var change = { treat: text_(b.treat, 60) };
+      if (r.result) { r.result.treat = change.treat; change.result = JSON.stringify(r.result); }
+      setRound_(r, change);
       break;
     case 'setdates':
       // Add or remove days while we're still finding one. Answers stay, minus any day that's gone.
@@ -328,7 +337,7 @@ function rounds_() {
   return rows_('Rounds').map(function (o) {
     return {
       id: o.id, month: o.month, stage: o.stage, note: o.note, deadline: o.deadline, dates: JSON.parse(o.dates), date: o.date, options: JSON.parse(o.options),
-      result: o.result ? JSON.parse(o.result) : null, createdAt: Number(o.created), row: o._row,
+      result: o.result ? JSON.parse(o.result) : null, createdAt: Number(o.created), row: o._row, treat: o.treat || '',
       open: (o.stage === 'dates' || o.stage === 'vote') && !o.closed && o.deadline >= today_()
     };
   }).sort(function (a, b) { return b.createdAt - a.createdAt; });

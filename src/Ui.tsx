@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "react";
 import { PLACE, everyone, iso, longDate, lookNow, monthName, outing, shortDate, today, weekday, type Free, type Ranked } from "./data";
+import { hasMore, openMore } from "./More";
 import { names } from "./shared";
 import { Art } from "./Art";
 import { Face, Faces, Icon } from "./Face";
@@ -39,9 +40,10 @@ export const Row = ({ title, sub, icon, onClick }: { title: string; sub?: Compon
   <li><button type="button" className="rowbtn" onClick={onClick}>{icon}<span><b>{title}</b>{sub && <small>{sub}</small>}</span><svg className="go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.600" strokeLinecap="round" strokeLinejoin="round" /></svg></button></li>
 );
 /** What we're doing, when it's already decided. */
-export function Going({ id }: { id: string }) {
-  const x = outing(id);
-  return <div className="going"><Art id={id} /><div><b>{x.name}</b>{x.lead && <span>{x.lead}</span>}{x.cost && <span>{x.cost}</span>}</div></div>;
+export const Stamp = () => <span className="stamp">Paid for!</span>;
+export function Going({ id, treat, me = "" }: { id: string; treat?: string; me?: string }) {
+  const x = outing(id), more = hasMore(id), inside = <><span className="art"><Art id={id} />{treat && <Stamp />}</span><span className="words"><b>{x.name}</b>{x.lead && <span>{x.lead}</span>}{treat ? <strong>It’s on {treat}</strong> : x.cost && <span>{x.cost}</span>}{more && <u>See what’s there</u>}</span></>;
+  return more ? <button type="button" className="going" onClick={() => openMore(id, me, treat)}>{inside}</button> : <div className="going">{inside}</div>;
 }
 /** The big button that stays in reach of your thumb. */
 export const Dock = ({ children, bar = true }: { children: ComponentChildren; bar?: boolean }) => <div className={"dock" + (bar ? "" : " low")}><div>{children}</div></div>;

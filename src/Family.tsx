@@ -3,11 +3,12 @@ import { Calendar } from "./Cal";
 import { HOUSES, PLACE, dayWords, ranked, clock, decided, drives, everyone, runsIt, faceOf, pinOf, homeOf, longDate, lookNow, monthName, outing, shortDate, style, today, wearer, type FamilyState, type Result, type Round } from "./data";
 import { ICONS, IconGrid } from "./Face";
 import { Guide, seenGuide } from "./Guide";
+import { hasMore, openMore } from "./More";
 import { Install, Welcome, canInstall, wearIcon } from "./Install";
 import { Art } from "./Art";
 import { go, type Tab } from "./nav";
 import { ApiError, Loading, api, calendarUrl, changeCount, hush, learn, names, say, standalone, store, useAct } from "./shared";
-import { Dock, Going, Hero, Note, Places, RankGrid, RankRow, Roster, Score, TabBar, reorder } from "./Ui";
+import { Dock, Going, Hero, Note, Places, RankGrid, RankRow, Roster, Score, Stamp, TabBar, reorder } from "./Ui";
 
 type Draft = { picks: string[]; dates: string[]; out: boolean; note: string };
 const empty: Draft = { picks: [], dates: [], out: false, note: "" };
@@ -142,7 +143,7 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
   if (!editing) return (
     <><Hero title={`You’re all set, ${me}`} sub={finding ? (d.dates.length ? `You can make ${dayWords(d.dates, names)}.` : `You can’t make ${m}.`) : `Your top ${d.picks.length === 1 ? "pick" : d.picks.length}: ${names(d.picks.map((x) => outing(x).name))}.`}><Roster done={state.voted} /></Hero>
       <main className="page"><p>{waiting.length ? `Still waiting on ${names(waiting)}.` : "Everyone has answered."} {finding && !set ? "Once we have a day, you’ll vote on what to do right here." : "The plan will show up right here."}</p>
-        {set && <Going id={set} />}
+        {set && <Going id={set} treat={r.treat} me={me} />}
         {state.standing && state.standing.length > 0 && <section><h2>How it’s looking so far</h2><ul className="tally standing">{list.filter((x, i) => list.length <= 8 || (i < 8 && x.people.length > 0)).map((x) => <li key={x.id} className={x.top ? "top" : ""}><span><b>{finding ? longDate(x.id) : outing(x.id).name}</b><Places x={x} days={finding} /></span><Score x={x} days={finding} /></li>)}</ul></section>}
         <button className="btn" onClick={() => setEditing(true)}>Change my answer</button></main></>
   );
@@ -151,14 +152,14 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
     <form inert={busy} aria-busy={busy} onSubmit={(e) => { e.preventDefault(); void send(); }}>
       <Hero title={finding ? `Which days work, ${me}?` : `What should we do, ${me}?`} sub={finding ? `Answer by ${longDate(r.deadline)}.` : `We’re on for ${longDate(r.date)}. Vote by ${shortDate(r.deadline)}.`}><Roster done={state.voted} /></Hero>
       <main className="page">
-        {set && <Going id={set} />}{r.note && <p className="note">{r.note}</p>}
+        {set && <Going id={set} treat={r.treat} me={me} />}{r.note && <p className="note">{r.note}</p>}
         {finding ? <fieldset><legend className="sr">Days that work</legend><p>{r.dates.length === 1 ? "Tap it if you can make it." : r.dates.length === 2 ? "Tap your favorite day first. Tap the other one too if it works." : "Tap your favorite day first, then your second and third. Then tap any others that work."}</p>
           <div className="dates">{r.dates.length > 8 ? <RankGrid dates={r.dates} list={d.dates} marked={marked} onTap={(x) => change({ out: false, dates: reorder(d.dates, x) })} /> : r.dates.map((x) => <RankRow key={x} id={x} list={d.dates} label={longDate(x)} note={marked.includes(x) ? "You marked this day free" : ""} onTap={() => change({ out: false, dates: reorder(d.dates, x) })} />)}
             <label className="pick quietly"><input type="checkbox" checked={d.out} onChange={(e) => change({ out: e.currentTarget.checked, dates: [] })} /><span>None of these</span></label></div></fieldset>
         : <fieldset><legend className="sr">Your top {need}</legend><p>{need > 2 ? "Tap your favorite first, then your second and third." : "Tap your favorite first, then your second."} Tap one again to take it off.</p><div className="cards">{r.options.map((id) => { const x = outing(id), n = d.picks.indexOf(id); return (
             <div key={id} className={"card" + (n === 0 ? " on" : n > 0 ? " on also" : "")}><label><input type="checkbox" checked={n >= 0} aria-label={x.name + (n >= 0 ? `, ${PLACE[n]} choice` : "")} onChange={(e) => { if (n < 0 && d.picks.length >= need) { e.currentTarget.checked = false; return say("err", `You already picked ${need}. Tap one to take it off first.`); } change({ picks: reorder(d.picks, id) }); }} /><Art id={id} />{n >= 0 && <em>{PLACE[n]} choice</em>}
               <span className="card-text"><b>{x.name}</b>{x.lead && <span>{x.lead}</span>}{x.cost && <span className="facts">{[x.cost, x.io, at >= 0 && drives(id).length ? `${drives(id)[at]} min from ${HOUSES[at]}` : "", x.kid].filter(Boolean).map((f) => <span key={f}>{f}</span>)}</span>}</span></label>
-              {x.url && <a href={x.url} target="_blank" rel="noreferrer">See their website</a>}</div>); })}</div></fieldset>}
+              {hasMore(id) ? <button type="button" className="link" aria-label={`See what’s at ${x.name}`} onClick={() => openMore(id, me)}>See what’s there</button> : x.url && <a href={x.url} target="_blank" rel="noreferrer">See their website</a>}</div>); })}</div></fieldset>}
         <Note label="Anything we should know?" open="Add a note" value={d.note} set={(note) => change({ note })} />
       </main>
       <Dock>{error && <p className="err" role="alert">{error}</p>}
@@ -173,7 +174,7 @@ export function Plan({ r, me, children }: { r: Result; me: string; children?: pr
   const x = outing(r.option), d = drives(r.option), at = homeOf(me), n = daysTo(r.date), map = `https://www.google.com/maps/search/?${new URLSearchParams({ api: "1", query: `${x.name}, ${x.place}` })}`;
   return (
     <><Hero title={x.name} sub={<>{longDate(r.date)}, {clock(r.time)}<br />{n === 0 ? "That’s today!" : n === 1 ? "That’s tomorrow!" : `${n} days to go`}</>} />
-      <main className="page plan"><Art id={r.option} className="plan-art" />
+      <main className="page plan"><div className="art"><Art id={r.option} className="plan-art" />{r.treat && <Stamp />}</div>
         {children}
         {at >= 0 && d.length > 0 && <section className="leaveby"><p>Leave {HOUSES[at]} by</p><strong>{clock(r.time, d[at])}</strong>
           <details><summary>When the other houses leave</summary><dl>{HOUSES.map((h, i) => i !== at && <div key={h}><dt>{h}</dt><dd>{clock(r.time, d[i])}</dd></div>)}</dl></details></section>}
@@ -184,6 +185,7 @@ export function Plan({ r, me, children }: { r: Result; me: string; children?: pr
           {r.treat && <div><dt>Paying</dt><dd>It’s on {r.treat}</dd></div>}
         </dl>
         {r.note && <p className="note">{r.note}</p>}
+        {hasMore(r.option) && <button type="button" className="btn" onClick={() => openMore(r.option, me, r.treat)}>See what’s there</button>}
         <a className="btn primary" href={calendarUrl(r)} target="_blank" rel="noreferrer" onClick={() => say("ok", "Opening your calendar…")}>Add to my calendar</a>
       </main></>
   );
