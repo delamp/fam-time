@@ -140,9 +140,9 @@ function change_(b) {
       var dates = unique_(list_(b.dates).filter(isDate_)).sort();
       if (!dates.length) throw oops_('Add at least one day.');
       deadline_(b.deadline, dates[0]);
-      // One outing means it's already decided. Three to six means they rank places while they pick days. None means days first, places later.
+      // One outing means it's already decided. Three or more means they rank places while they pick days. None means days first, places later.
       var known = options_(b.pick ? [b.pick] : b.options);
-      if (known.length === 2 || known.length > 6) throw oops_('Pick 3 to 6 places, or just one.');
+      if (known.length === 2) throw oops_('Pick at least 3 places, or just one.');
       append_('Rounds', [Utilities.getUuid(), String(Date.now()), b.month, 'dates', '', b.deadline, JSON.stringify(dates), '', JSON.stringify(known), text_(b.note, 400), '', known.length === 1 ? text_(b.treat, 60) : '']);
       break;
     case 'treat':
@@ -176,7 +176,7 @@ function change_(b) {
       if (r.stage !== 'dates') throw oops_('The date is already set.');
       if (r.dates.indexOf(b.date) < 0) throw oops_('Pick the date.');
       var options = options_(b.options);
-      if (options.length < 2 || options.length > 6) throw oops_('Pick 2 to 6 outings.');
+      if (options.length < 2) throw oops_('Pick at least 2 outings.');
       deadline_(b.deadline, b.date);
       setRound_(r, { stage: 'vote', closed: '', date: b.date, options: JSON.stringify(options), deadline: b.deadline, note: text_(b.note, 400) });
       break;

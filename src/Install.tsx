@@ -6,7 +6,7 @@ type Prompt = Event & { prompt: () => Promise<void>; userChoice?: Promise<{ outc
 let saved: Prompt | null = null;
 const heard = new Set<() => void>();
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); saved = e as Prompt; heard.forEach((f) => f()); });
-window.addEventListener("appinstalled", () => { store.set("fam-welcome", "done"); say("ok", "Added. Look for Fam Time on your home screen."); heard.forEach((f) => f()); });
+window.addEventListener("appinstalled", () => { store.set("fam-added", "yes"); say("ok", "Added. Look for Fam Time on your home screen."); heard.forEach((f) => f()); });
 
 const ua = navigator.userAgent;
 const ios = /iphone|ipad|ipod/i.test(ua), android = /android/i.test(ua), samsung = /samsungbrowser/i.test(ua);
@@ -32,6 +32,8 @@ export function wearIcon(id: string, code = "") {
 const newSafari = Number(/version\/(\d+)/i.exec(ua)?.[1] ?? 0) >= 26;
 const otherBrowser = /crios|fxios|edgios/i.test(ua), insideApp = ios && !otherBrowser && !/version\/\d+.*safari/i.test(ua);
 export const canInstall = () => (ios || android) && !standalone();
+/** Still in the browser, and they haven't told us it's on their phone already. Putting it off never counts as done. */
+export const notAdded = () => canInstall() && store.get("fam-added") !== "yes";
 
 const I = {
   dots: <svg viewBox="0 0 32 32"><g fill="currentColor"><circle cx="7" cy="16" r="3" /><circle cx="16" cy="16" r="3" /><circle cx="25" cy="16" r="3" /></g></svg>,
@@ -47,7 +49,7 @@ const Step = ({ icon, children }: { icon: preact.ComponentChildren; children: pr
 export function InstallSteps() {
   const [, again] = useState(0);
   useEffect(() => { const f = () => again((n) => n + 1); heard.add(f); return () => { heard.delete(f); }; }, []);
-  if (android && saved) return <button type="button" className="btn primary big" onClick={() => { const p = saved; saved = null; void p?.prompt(); void p?.userChoice?.then((c) => { if (c.outcome === "accepted") say("work", "Adding it to your phone…"); else { saved = p; } again((n) => n + 1); }); }}>Add Fam Time to my phone</button>;
+  if (android && saved) return <button type="button" className="btn primary big" onClick={() => { const p = saved; saved = null; again((n) => n + 1); void p?.prompt().catch(() => {}); void p?.userChoice?.then((c) => { if (c.outcome === "accepted") say("work", "Adding it to your phone…"); }); }}>Add Fam Time to my phone</button>;
   if (insideApp) return <ol className="how"><Step icon={I.dots}>Open this page in <b>Safari</b> first. Look for the menu or compass button on this screen.</Step></ol>;
   if (ios) return (
     <ol className="how">
@@ -64,10 +66,13 @@ export function InstallSteps() {
 }
 /** The first thing someone sees when they open their link. */
 export function Welcome({ me, onDone }: { me: string; onDone: () => void }) {
+  const added = () => { store.set("fam-added", "yes"); onDone(); };
   return (
     <><Hero title={`Hi, ${me}!`} face={me} sub="This link is just for you, so Fam Time always knows it’s you. No password needed." />
       <main className="page"><section className="panel"><h2>Put it on your phone</h2><InstallSteps /><p className="hint">{ios ? "Then open Fam Time from your home screen, like any other app." : "Then open it like any other app."}</p></section>
-        <button className="btn" onClick={() => { store.set("fam-welcome", "done"); onDone(); }}>Skip for now</button></main></>
+        <div className="later"><button type="button" className="inline" onClick={onDone}>Not now, remind me next time</button><button type="button" className="inline" onClick={added}>I already added it</button></div></main></>
   );
 }
+/** Stays at the top of Home until it's on their phone. */
+export const Nudge = ({ onOpen }: { onOpen: () => void }) => <button type="button" className="nudge" onClick={onOpen}><b>Put Fam Time on your phone</b><span>Show me how</span></button>;
 export const Install = () => (canInstall() ? <section className="panel"><h2>Put it on your phone</h2><InstallSteps /></section> : null);

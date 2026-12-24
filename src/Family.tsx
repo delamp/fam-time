@@ -4,7 +4,7 @@ import { HOUSES, PLACE, dayWords, ranked, clock, decided, drives, everyone, runs
 import { ICONS, IconGrid } from "./Face";
 import { Guide, seenGuide } from "./Guide";
 import { hasMore, openMore } from "./More";
-import { Install, Welcome, canInstall, wearIcon } from "./Install";
+import { Install, Nudge, Welcome, notAdded, wearIcon } from "./Install";
 import { Art } from "./Art";
 import { go, type Tab } from "./nav";
 import { ApiError, Loading, api, calendarUrl, changeCount, hush, learn, names, say, standalone, store, useAct } from "./shared";
@@ -24,7 +24,7 @@ export function FamilyPage({ code: linkCode, tab, at }: { code: string; tab: Tab
   const first = (linkCode || store.get("fam-code") || spare()).trim().toLowerCase();
   const [code, setCode] = useState(first), [state, setS] = useState<FamilyState | null>(() => kept(first));
   const [typed, setTyped] = useState(""), [error, setError] = useState(""), [needCode, setNeedCode] = useState(!first);
-  const [welcome, setWelcome] = useState(() => canInstall() && !store.get("fam-welcome"));
+  const [welcome, setWelcome] = useState(() => notAdded());
   const [guide, setGuide] = useState(() => !seenGuide());
   const { busy, act } = useAct();
   const setState = (s: FamilyState, c = code) => { setS(s); store.set("fam-last", JSON.stringify({ code: c, s })); };
@@ -66,6 +66,7 @@ export function FamilyPage({ code: linkCode, tab, at }: { code: string; tab: Tab
   if (welcome) return <Welcome me={state.me} onDone={() => { setWelcome(false); scrollTo(0, 0); }} />;
   if (guide) return <Guide me={state.me} onDone={() => { setGuide(false); scrollTo(0, 0); }} />;
   return <>
+    {tab === "next" && notAdded() && <Nudge onOpen={() => { setWelcome(true); scrollTo(0, 0); }} />}
     {tab === "cal" ? <Calendar state={state} code={code} onState={setState} /> : tab === "me" ? <Me state={state} code={code} onState={setState} onGuide={() => { scrollTo(0, 0); setGuide(true); }} /> : <Home state={state} code={code} onState={setState} at={at} />}
     <TabBar tab={tab} me={state.me} manage={runsIt(state.me)} />
   </>;
@@ -173,7 +174,7 @@ function Ballot({ ev, state, code, onState, many }: EvProps) {
         {finding && <fieldset>{both ? <legend>1. Which days work?</legend> : <legend className="sr">Days that work</legend>}<p>{r.dates.length === 1 ? "Tap it if you can make it." : r.dates.length === 2 ? "Tap your favorite day first. Tap the other one too if it works." : "Tap your favorite day first, then your second and third. Then tap any others that work."}</p>
           <div className="dates">{r.dates.length > 8 ? <RankGrid dates={r.dates} list={d.dates} marked={marked} onTap={(x) => change({ out: false, dates: reorder(d.dates, x) })} /> : r.dates.map((x) => <RankRow key={x} id={x} list={d.dates} label={longDate(x)} note={marked.includes(x) ? "You marked this day free" : ""} onTap={() => change({ out: false, dates: reorder(d.dates, x) })} />)}
             <label className="pick quietly"><input type="checkbox" checked={d.out} onChange={(e) => change({ out: e.currentTarget.checked, dates: [] })} /><span>None of these</span></label></div></fieldset>}
-        {(both || !finding) && <fieldset ref={places} className="where">{both ? <legend>2. What should we do?</legend> : <legend className="sr">Your top {need}</legend>}<p>{need > 2 ? "Tap your favorite first, then your second and third." : "Tap your favorite first, then your second."} Tap one again to take it off.</p><div className="cards">{r.options.map((id) => { const x = outing(id), n = d.picks.indexOf(id); return (
+        {(both || !finding) && <fieldset ref={places} className="where">{both ? <legend>2. What should we do?</legend> : <legend className="sr">Your top {need}</legend>}<p>{need > 2 ? "Tap your favorite first, then your second and third." : "Tap your favorite first, then your second."} Tap one again to take it off.</p><div className={"cards" + (r.options.length > 6 ? " many" : "")}>{r.options.map((id) => { const x = outing(id), n = d.picks.indexOf(id); return (
             <div key={id} className={"card" + (n === 0 ? " on" : n > 0 ? " on also" : "")}><label><input type="checkbox" checked={n >= 0} aria-label={x.name + (n >= 0 ? `, ${PLACE[n]} choice` : "")} onChange={(e) => { if (n < 0 && d.picks.length >= need) { e.currentTarget.checked = false; return say("err", `You already picked ${need}. Tap one to take it off first.`); } change({ picks: reorder(d.picks, id) }); }} /><Art id={id} />{n >= 0 && <em>{PLACE[n]} choice</em>}
               <span className="card-text"><b>{x.name}</b>{x.lead && <span>{x.lead}</span>}{x.cost && <span className="facts">{[x.cost, x.io, at >= 0 && drives(id).length ? `${drives(id)[at]} min from ${HOUSES[at]}` : "", x.kid].filter(Boolean).map((f) => <span key={f}>{f}</span>)}</span>}</span></label>
               {hasMore(id) ? <button type="button" className="link" aria-label={`See what’s at ${x.name}`} onClick={() => openMore(id, me)}>See what’s there</button> : x.url && <a href={x.url} target="_blank" rel="noreferrer">See their website</a>}</div>); })}</div></fieldset>}

@@ -148,14 +148,14 @@ const Pic = ({ d }: { d: string }) => <svg className="pic" viewBox="0 0 24 24" a
 /** While answers come in: who's in, what's winning, and one button to move on. */
 function Live({ r, s, busy }: Page & { r: Round }) {
   const finding = r.stage === "dates", both = together(r), set = finding ? decided(r) : "", m = monthName(r.month), list = finding ? s.answers : s.votes, waiting = waitingOn(list);
-  const [day, setDay] = useState(finding ? "" : r.date), [place, setPlace] = useState(set), [all, setAll] = useState(false);
+  const [day, setDay] = useState(finding ? "" : r.date), [place, setPlace] = useState(set), [all, setAll] = useState(false), [every, setEvery] = useState(false);
   const cant = finding ? [] : s.answers.filter((v) => !v.dates.includes(r.date)).map((v) => v.person), picked = both ? !!(day && place) : finding ? !!day : !!place;
   const Choices = ({ days }: { days: boolean }) => { const pick = days ? day : place, setPick = days ? setDay : setPlace, order = ranked(days ? r.dates : r.options, list, days); return (
     <section><h2>{days ? "Tap the day we’re going with" : "Tap the outing we’re going with"}</h2>
-      <div className="choices" role="radiogroup">{order.filter((x, i) => !days || all || order.length <= 8 || i < 6 || x.id === pick).map((x) => { const o = x.id, no = days ? list.filter((v) => !v.dates.includes(o)).map((v) => v.person) : []; return (
+      <div className="choices" role="radiogroup">{order.filter((x, i) => (days ? all : every) || order.length <= 8 || i < 6 || x.id === pick).map((x) => { const o = x.id, no = days ? list.filter((v) => !v.dates.includes(o)).map((v) => v.person) : []; return (
         <button key={o} type="button" role="radio" aria-checked={pick === o} className={x.top ? "top" : ""} onClick={() => setPick(pick === o ? "" : o)}>
           {!days && <Art id={o} />}<span><b>{days ? longDate(o) : outing(o).name}</b><Places x={x} days={days} />{no.length > 0 && x.people.length > 0 && <small>Can’t: {names(no)}</small>}</span><Score x={x} days={days} /></button>); })}</div>
-      {days && !all && order.length > 8 && <button type="button" className="btn" onClick={() => setAll(true)}>Show all {order.length} days</button>}
+      {!(days ? all : every) && order.length > 8 && <button type="button" className="btn" onClick={() => (days ? setAll : setEvery)(true)}>Show all {order.length} {days ? "days" : "places"}</button>}
       {list.length > 0 && <p className="hint">{days ? "The day the most people can make is on top. Rankings break a tie." : "First choice is 3 points, second is 2, third is 1."}</p>}
       {!days && cant.length > 0 && <p className="hint">{names(cant)} can’t make {shortDate(r.date)}.</p>}</section>); };
   const word = finding ? "answered" : "voted";
@@ -210,7 +210,7 @@ function Start({ step, s, run, busy }: Page & { step: string }) {
   );
   if (step === "3" && dates.length) return (
     <><Hero up="manage" title="When do you need answers?" sub={`You’re asking about ${dayWords(dates, names)}.`} />
-      <main className="page">{!pick && opts.length > 0 && <p>They’ll also rank their top three from {names(opts.map((x) => outing(x).name))}.</p>}{pick && <><Going id={what} treat={treat} /><Payer value={treat} set={setTreat} /></>}<By label="Answer by" value={until} set={setBy} limit={limit} />
+      <main className="page">{!pick && opts.length > 0 && <p>They’ll also rank their top three from {opts.length > 6 ? `${opts.length} places` : names(opts.map((x) => outing(x).name))}.</p>}{pick && <><Going id={what} treat={treat} /><Payer value={treat} set={setTreat} /></>}<By label="Answer by" value={until} set={setBy} limit={limit} />
         <Note label="Message to everyone" open="Add a message" value={note} set={setNote} max={400} /></main>
       <Dock bar={false}><button className="btn primary" disabled={busy} onClick={() => void run({ action: "create", month: all[at], dates, deadline: until, note, pick: pick ? what : "", options: pick ? [] : opts, treat: pick ? treat : "" }, "It’s live. Now text the family.").then((ok) => { if (ok) { ["pick", "other", "note", "month", "days", "by", "treat", "opts"].forEach((x) => store.set("fam-new-" + x, "")); void go("manage"); } })}>Ask the family</button><p className="hint">Nobody gets a message until you text them.</p></Dock></>
   );
@@ -220,7 +220,7 @@ function Start({ step, s, run, busy }: Page & { step: string }) {
       <main className="page"><div className="two" role="radiogroup"><button type="button" role="radio" aria-checked={!voting} onClick={() => setVoting(false)}><b>We already know</b><small>Skip the vote</small></button><button type="button" role="radio" aria-checked={voting} onClick={() => setVoting(true)}><b>Let the family vote</b><small>Days and places together</small></button></div>
         {!voting && <><Outings one on={pick ? [pick] : []} tap={(x) => setPick(x)} date={all[at] + "-15"} /><label className="outing"><input type="radio" name="o" checked={pick === "other"} onChange={() => setPick("other")} /><i className="blank" aria-hidden="true">+</i><span><b>Something else</b></span></label>
           {pick === "other" && <label className="field">What is it?<input maxLength={80} value={other} onChange={(e) => setOther(e.currentTarget.value)} /></label>}</>}
-        {voting && <section><h2>Which places can they pick from?</h2><p>Tap 3 to 6. Everyone ranks their top three while they pick their days.</p><Several opts={opts} setOpts={setOpts} custom={custom} setCustom={setCustom} date={all[at] + "-15"} />
+        {voting && <section><h2>Which places can they pick from?</h2><p>Tap at least 3, or as many as you like. Everyone ranks their top three while they pick their days.</p><Several opts={opts} setOpts={setOpts} custom={custom} setCustom={setCustom} date={all[at] + "-15"} />
           <button type="button" className="inline" onClick={() => { setPick(""); setOpts([]); void go("manage", "plan:2"); }}>Just ask for days, and pick places later</button></section>}</main>
       <Dock bar={false}><button className="btn primary" disabled={!ready} onClick={() => { if (voting) setPick(""); void go("manage", "plan:2"); }}>{ready ? "Next, pick some days" : voting ? `Pick ${3 - opts.length} more` : "Tap an outing"}</button></Dock></>
   );
@@ -235,19 +235,21 @@ function Outings({ on, tap, date, one }: { on: string[]; tap: (id: string) => vo
     {!all && <button type="button" className="inline" onClick={() => setAll(true)}>Show all {list.length} outings</button>}</div>;
 }
 
-/** Choose three to six places, plus anything that isn't in the book. */
+/** Choose three or more places, plus anything that isn't in the book. */
 function Several({ opts, setOpts, custom, setCustom, date }: { opts: string[]; setOpts: (x: string[]) => void; custom: string; setCustom: (x: string) => void; date: string }) {
-  const tap = (id: string) => (opts.includes(id) ? setOpts(opts.filter((x) => x !== id)) : opts.length < 6 ? setOpts([...opts, id]) : say("err", "Six is the most. Untick one first."));
+  const tap = (id: string) => setOpts(opts.includes(id) ? opts.filter((x) => x !== id) : [...opts, id]);
+  const chip = (label: string, l: string[]) => { const full = l.every((x) => opts.includes(x)); return <button type="button" aria-pressed={full} onClick={() => setOpts(full ? opts.filter((x) => !l.includes(x)) : [...new Set([...opts, ...l])])}>{label}</button>; };
   return (
-    <><Outings on={opts} tap={tap} date={date} />
+    <><div className="chips">{chip(`All ${OUTINGS.length}`, OUTINGS.map((x) => x.id))}{chip(`The ${OUTINGS.filter((x) => x.group === "fam").length} family ones`, OUTINGS.filter((x) => x.group === "fam").map((x) => x.id))}{opts.length > 0 && <button type="button" onClick={() => setOpts([])}>Clear</button>}</div>
+      <Outings on={opts} tap={tap} date={date} />
       {opts.filter((x) => x.startsWith("custom:")).map((x) => <p key={x} className="own"><b>{x.slice(7)}</b><button type="button" className="inline" onClick={() => tap(x)}>Remove</button></p>)}
-      <div className="add"><label className="field">Something else<input maxLength={80} value={custom} onChange={(e) => setCustom(e.currentTarget.value)} /></label><button type="button" className="btn" disabled={custom.trim().length < 2 || opts.length > 5} onClick={() => { tap("custom:" + custom.trim()); setCustom(""); }}>Add it</button></div></>
+      <div className="add"><label className="field">Something else<input maxLength={80} value={custom} onChange={(e) => setCustom(e.currentTarget.value)} /></label><button type="button" className="btn" disabled={custom.trim().length < 2} onClick={() => { tap("custom:" + custom.trim()); setCustom(""); }}>Add it</button></div></>
   );
 }
 function StartVote({ date, r, run, busy }: Page & { date: string; r: Round }) {
   const k = `fam-set-${r.id}`, [opts, setOpts] = useSaved<string[]>(k + "o", []), [by, setBy] = useState(soon(date)), [note, setNote] = useSaved(k + "n", ""), [custom, setCustom] = useState("");
   return (
-    <><Hero up="manage" title="What should they vote on?" sub={`For ${longDate(date)}. Pick 3 to 6, so everyone can rank a top three.`} />
+    <><Hero up="manage" title="What should they vote on?" sub={`For ${longDate(date)}. Pick at least 3, or as many as you like.`} />
       <main className="page"><section><Several opts={opts} setOpts={setOpts} custom={custom} setCustom={setCustom} date={date} /></section>
         <By label="Vote by" value={by} set={setBy} limit={date} /><Note label="Message on the ballot" open="Add a message" value={note} set={setNote} max={400} /></main>
       <Dock bar={false}><button className="btn primary" disabled={busy || opts.length < 3 || !by} onClick={() => void run({ action: "setdate", roundId: r.id, date, options: opts, deadline: by, note }, "The vote is live. Now text the family.").then((ok) => { if (ok) back("manage"); })}>{opts.length < 3 ? `Pick ${3 - opts.length} more` : `Start the vote with ${opts.length}`}</button></Dock></>
