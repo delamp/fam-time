@@ -3,6 +3,8 @@
 export let HOUSES: string[] = [];
 /** Who votes, grouped in the same order as HOUSES. */
 export let PEOPLE: string[][] = [];
+/** The first person on the list runs Fam Time. Only their own link shows Manage. */
+export const runsIt = (person: string) => !!person && PEOPLE[0]?.[0] === person;
 export const everyone = () => PEOPLE.flat();
 export const homeOf = (person: string) => PEOPLE.findIndex((l) => l.includes(person));
 let DRIVES: Record<string, number[]> = {};

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { PLACE, everyone, iso, longDate, lookNow, monthName, outing, shortDate, today, weekday, type Free, type Ranked } from "./data";
 import { names } from "./shared";
 import { Art } from "./Art";
-import { Face, Faces } from "./Face";
+import { Face, Faces, Icon } from "./Face";
 import { back, go, type Tab } from "./nav";
 
 const BULBS = ["#ffb71b", "#f2482b", "#a9d3f5", "#ffb9cf"];
@@ -15,11 +15,11 @@ function Deco() {
   return null;
 }
 /** The top of every screen: where you are and the one thing to know. */
-export function Hero({ title, sub, up, children, face }: { title: ComponentChildren; sub?: ComponentChildren; up?: Tab; children?: ComponentChildren; face?: string }) {
+export function Hero({ title, sub, up, children, face, icon }: { title: ComponentChildren; sub?: ComponentChildren; up?: Tab; children?: ComponentChildren; face?: string; icon?: string }) {
   return (
     <header className={"hero" + (children ? " has-row" : "")}><Deco /><div className="hero-in">
       {up && <button type="button" className="up" onClick={() => back(up)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" /></svg>Back</button>}
-      {face && <Face who={face} big />}
+      {face ? <Face who={face} big /> : icon && <Icon id={icon} big />}
       <h1>{title}</h1>{sub && <p>{sub}</p>}{children}</div></header>
   );
 }

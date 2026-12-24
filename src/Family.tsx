@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Calendar } from "./Cal";
-import { HOUSES, PLACE, dayWords, ranked, clock, decided, drives, everyone, faceOf, homeOf, longDate, lookNow, monthName, outing, shortDate, style, today, wearer, type FamilyState, type Result, type Round } from "./data";
+import { HOUSES, PLACE, dayWords, ranked, clock, decided, drives, everyone, runsIt, faceOf, homeOf, longDate, lookNow, monthName, outing, shortDate, style, today, wearer, type FamilyState, type Result, type Round } from "./data";
 import { ICONS, IconGrid } from "./Face";
 import { Install, Welcome, canInstall, wearIcon } from "./Install";
 import { Art } from "./Art";
@@ -57,11 +57,13 @@ export function FamilyPage({ code: linkCode, tab }: { code: string; tab: Tab }) 
         {error && (typed || first) && <p className="err" role="alert">{error}</p>}
         <button className="btn primary" disabled={busy || !typed.trim()}>{busy ? "Checking…" : "Continue"}</button></form></main></>
   );
-  if (!state) return <><Hero title="Cook Fam Time" /><main className="page">{error ? <><p className="err" role="alert">{error}</p><button className="btn primary" onClick={() => { setError(""); void load(first); }}>Try again</button></> : <Loading text="Getting the latest…" />}</main></>;
+  // The link already says who this is, so greet them by name while the latest answers come in.
+  const name = /^([a-z]+)-/.exec(code)?.[1] ?? "", hello = name && !error ? `${welcome ? "Hi" : "Hey"}, ${name[0].toUpperCase()}${name.slice(1)}!` : "Cook Fam Time";
+  if (!state) return <><Hero title={hello} icon={error ? "" : new URLSearchParams(location.search).get("i") ?? ""} /><main className="page">{error ? <><p className="err" role="alert">{error}</p><button className="btn primary" onClick={() => { setError(""); void load(first); }}>Try again</button></> : <><Loading text="Loading the latest…" /><div className="bones" aria-hidden="true"><i /><i /><i /><i /></div></>}</main></>;
   if (welcome) return <Welcome me={state.me} onDone={() => { setWelcome(false); scrollTo(0, 0); }} />;
   return <>
     {tab === "cal" ? <Calendar state={state} code={code} onState={setState} /> : tab === "me" ? <Me state={state} code={code} onState={setState} /> : <Home state={state} code={code} onState={setState} />}
-    <TabBar tab={tab} me={state.me} manage={!!store.get("fam-token")} />
+    <TabBar tab={tab} me={state.me} manage={runsIt(state.me)} />
   </>;
 }
 
@@ -75,7 +77,7 @@ function Me({ state, code, onState }: { state: FamilyState; code: string; onStat
         <section>{open ? <><h2>Pick your icon</h2><p className="hint">Faded ones belong to someone else.</p><IconGrid ids={ICONS.map((x) => x.id).filter((x) => !style().hidden.includes(x) || faceOf(me) === x)} on={(x) => faceOf(me) === x} off={(x) => { const w = wearer(x); return w && w !== me ? w : ""; }} onPick={pick} /><button type="button" className="btn" onClick={() => setOpen(false)}>Keep the one I have</button></>
           : <button type="button" className="btn" onClick={() => setOpen(true)}>Change my icon</button>}</section>
         <Install />
-        <p className="hint">Not {me}? Open your own link instead.{!store.get("fam-token") && <> Planning the outings? <a href="#admin">Sign in to manage</a></>}</p>
+        <p className="hint">Not {me}? Open your own link instead.</p>
       </main></>
   );
 }

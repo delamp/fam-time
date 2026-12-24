@@ -97,3 +97,5 @@ body:has(.dock) .status { bottom: calc(var(--bar) + 96px); } .status i:not(.spin
 .places span { display: block !important; } .places b { display: inline !important; margin-right: 4px; }
 .rday small { font-size: .8125rem; font-weight: 600; } .rday[aria-pressed=true]::after { content: none; } .rday[aria-pressed=true] { background: var(--k); color: #fff; } .rday.placed { background: var(--m); color: var(--k); } .rday:disabled { opacity: 1; background: none; border-color: transparent; color: color-mix(in srgb, var(--k) 45%, transparent); } .dates .calbox { width: 100%; }
 .roster:has(li:nth-child(9)) { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
+.bones { display: grid; gap: 12px; } .bones i { height: 64px; border-radius: 12px; background: var(--soft); animation: wait 1.2s ease-in-out infinite alternate; } .bones i:first-child { height: 112px; } .bones i:nth-child(3) { animation-delay: .2s; } .bones i:nth-child(4) { animation-delay: .4s; } @keyframes wait { to { opacity: .45; } }
+main > .loading { font-size: 1.25rem; font-weight: 600; }
