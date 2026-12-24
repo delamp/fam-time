@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Calendar } from "./Cal";
-import { HOUSES, PLACE, dayWords, ranked, clock, decided, drives, everyone, runsIt, faceOf, homeOf, longDate, lookNow, monthName, outing, shortDate, style, today, wearer, type FamilyState, type Result, type Round } from "./data";
+import { HOUSES, PLACE, dayWords, ranked, clock, decided, drives, everyone, runsIt, faceOf, pinOf, homeOf, longDate, lookNow, monthName, outing, shortDate, style, today, wearer, type FamilyState, type Result, type Round } from "./data";
 import { ICONS, IconGrid } from "./Face";
 import { Guide, seenGuide } from "./Guide";
 import { Install, Welcome, canInstall, wearIcon } from "./Install";
@@ -73,11 +73,11 @@ export function FamilyPage({ code: linkCode, tab }: { code: string; tab: Tab }) 
 /** Your own page: your icon, your phone, and nothing else to look past. */
 function Me({ state, code, onState, onGuide }: { state: FamilyState; code: string; onState: Put; onGuide: () => void }) {
   const me = state.me, [open, setOpen] = useState(false), { busy, act } = useAct();
-  const pick = (id: string) => (faceOf(me) === id ? setOpen(false) : void act("Changing your icon…", async () => { onState(await api<FamilyState>({ action: "face", code, face: id })); setOpen(false); scrollTo({ top: 0, behavior: "smooth" }); return "That’s you now."; }));
+  const pick = (id: string) => (faceOf(me) + pinOf(me) === id ? setOpen(false) : void act("Changing your icon…", async () => { onState(await api<FamilyState>({ action: "face", code, face: id })); setOpen(false); scrollTo({ top: 0, behavior: "smooth" }); return "That’s you now."; }));
   return (
     <><Hero title={me} face={me} sub={homeOf(me) >= 0 ? HOUSES[homeOf(me)] : ""} />
       <main className="page" inert={busy} aria-busy={busy}>
-        <section>{open ? <><h2>Pick your icon</h2><p className="hint">Faded ones belong to someone else.</p><IconGrid ids={ICONS.map((x) => x.id).filter((x) => !style().hidden.includes(x) || faceOf(me) === x)} on={(x) => faceOf(me) === x} off={(x) => { const w = wearer(x); return w && w !== me ? w : ""; }} onPick={pick} /><button type="button" className="btn" onClick={() => setOpen(false)}>Keep the one I have</button></>
+        <section>{open ? <><h2>Pick your icon</h2><p className="hint">Faded ones belong to someone else.</p><IconGrid ids={ICONS.map((x) => x.id).filter((x) => !style().hidden.includes(x) || faceOf(me) === x)} who={me} off={(x) => { const w = wearer(x); return w && w !== me ? w : ""; }} onPick={pick} /><button type="button" className="btn" onClick={() => setOpen(false)}>Keep the one I have</button></>
           : <button type="button" className="btn" onClick={() => setOpen(true)}>Change my icon</button>}</section>
         {!open && <button type="button" className="btn" onClick={onGuide}>Replay the guide</button>}
         <Install />

@@ -1,6 +1,6 @@
 // Offline helper for the Fam Time app. It only keeps a copy of the page itself so the
 // app opens without a connection; votes always come live from the Google Sheet.
-const CACHE = 'fam-time-v22';
+const CACHE = 'fam-time-v23';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (event) => {

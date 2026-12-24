@@ -108,16 +108,16 @@ function change_(b) {
       return familyState_(who);
     case 'face':
       var mine = who_(b.code), worn = faces_(), want = text_(b.face, 4);
-      if (!/^[ah][1-9]\d?$/.test(want) || (style_().hidden.indexOf(want) >= 0 && worn[mine] !== want)) throw oops_('That icon isn’t on the list anymore. Pick another one.');
-      Object.keys(worn).forEach(function (p) { if (p !== mine && worn[p] === want) throw oops_(p + ' has that one. Pick another one.'); });
+      if (!isFace_(want) || (style_().hidden.indexOf(bare_(want)) >= 0 && bare_(worn[mine]) !== bare_(want))) throw oops_('That icon isn’t on the list anymore. Pick another one.');
+      Object.keys(worn).forEach(function (p) { if (p !== mine && bare_(worn[p]) === bare_(want)) throw oops_(p + ' has that one. Pick another one.'); });
       worn[mine] = want;
       props_().setProperty('faces', JSON.stringify(worn));
       return familyState_(mine);
     case 'setface':
       var wear = faces_(), id = text_(b.face, 4);
-      if (!known_(b.person) || !/^[ah][1-9]\d?$/.test(id)) throw oops_('Pick an icon.');
+      if (!known_(b.person) || !isFace_(id)) throw oops_('Pick an icon.');
       // If someone else has it, the two of them trade.
-      Object.keys(wear).forEach(function (p) { if (p !== b.person && wear[p] === id) wear[p] = wear[b.person]; });
+      Object.keys(wear).forEach(function (p) { if (p !== b.person && bare_(wear[p]) === bare_(id)) wear[p] = wear[b.person]; });
       wear[b.person] = id;
       props_().setProperty('faces', JSON.stringify(wear));
       break;
@@ -258,7 +258,7 @@ function test_(t, b) {
     if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(b.month || '')) throw oops_('Pick a month that hasn’t passed.');
     t.free[b.month] = unique_(list_(b.days).filter(function (x) { return Math.floor(x) === x && x >= 1 && x <= 31; }));
   } else if (b.action === 'face') {
-    if (!/^[ah][1-9]\d?$/.test(text_(b.face, 4))) throw oops_('Pick an icon.');
+    if (!isFace_(b.face)) throw oops_('Pick an icon.');
     t.face = b.face;
   } else if (b.action !== 'state') throw oops_('Something went wrong. Try again.');
   if (b.action !== 'state') props_().setProperty('tester', JSON.stringify(t));
@@ -359,6 +359,9 @@ function faces_() {
   PEOPLE.forEach(function (l) { l.forEach(function (p) { n++; out[p] = saved[p] || 'a' + n; }); });
   return out;
 }
+// An icon is like h3, or h3c to keep one look all year: b everyday, c Christmas, w winter.
+function isFace_(x) { return typeof x === 'string' && /^[ah][1-9]\d?[bcw]?$/.test(x); }
+function bare_(x) { return String(x || '').replace(/[bcw]$/, ''); }
 function style_() { return JSON.parse(props_().getProperty('style') || '{"season":"auto","hidden":[]}'); }
 function known_(person) { return PEOPLE.some(function (l) { return l.indexOf(person) >= 0; }); }
 function clean_(r, b) {

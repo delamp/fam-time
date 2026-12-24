@@ -1,4 +1,5 @@
-import { everyone, faceOf, lookNow } from "./data";
+import { useState } from "react";
+import { PINS, everyone, faceOf, lookNow, pinOf } from "./data";
 import { HEADS, type Look } from "./Heads";
 
 // Eight animal faces, in the same order as the people list. Names stay out of this public file.
@@ -27,13 +28,19 @@ export const ICONS: { id: string; name: string; box: number; draw: (l: Look) => 
   ...HEADS.map((h) => ({ ...h, box: 100 })),
   ...FACES.map((f, i) => ({ id: `a${i + 1}`, name: ANIMALS[i], box: 64, draw: (l: Look) => <>{f}{DRESS[l]}</> })),
 ];
-export function Icon({ id, big }: { id: string; big?: boolean }) {
+export function Icon({ id, big, look }: { id: string; big?: boolean; look?: Look }) {
   const x = ICONS.find((y) => y.id === id);
-  return x ? <svg className={big ? "face big" : "face"} viewBox={`0 0 ${x.box} ${x.box}`} aria-hidden="true">{x.draw(lookNow())}</svg> : null;
+  return x ? <svg className={big ? "face big" : "face"} viewBox={`0 0 ${x.box} ${x.box}`} aria-hidden="true">{x.draw(look ?? lookNow())}</svg> : null;
 }
-export const Face = ({ who, big }: { who: string; big?: boolean }) => (everyone().includes(who) ? <Icon id={faceOf(who)} big={big} /> : null);
+export const Face = ({ who, big }: { who: string; big?: boolean }) => (everyone().includes(who) ? <Icon id={faceOf(who)} big={big} look={pinOf(who) ? PINS[pinOf(who) as "b"] : undefined} /> : null);
 export const Faces = ({ l }: { l: string[] }) => (l.length ? <span className="faces">{l.map((p) => <Face key={p} who={p} />)}</span> : null);
-/** A grid of icons to choose from. */
-export const IconGrid = ({ ids, on, off, onPick }: { ids: string[]; on: (id: string) => boolean; off?: (id: string) => string; onPick: (id: string) => void }) => (
-  <div className="icons">{ICONS.filter((x) => ids.includes(x.id)).map((x) => { const why = off?.(x.id) ?? ""; return <button key={x.id} type="button" aria-pressed={on(x.id)} disabled={!!why} aria-label={x.name + (why ? `, ${why}` : "")} onClick={() => onPick(x.id)}><Icon id={x.id} /><small>{why || x.name}</small></button>; })}</div>
-);
+const PIN_NAMES = [["", "Match the season"], ["b", "Everyday"], ["c", "Christmas"], ["w", "Winter"]] as const;
+/** Choose a look, then an icon. "Match the season" changes hats by itself. */
+export function IconGrid({ ids, who, off, onPick }: { ids: string[]; who: string; off?: (id: string) => string; onPick: (id: string) => void }) {
+  const [pin, setPin] = useState<"" | keyof typeof PINS>(pinOf(who)), look = pin ? PINS[pin] : undefined;
+  return (
+    <><div className="chips" role="radiogroup" aria-label="Look">{PIN_NAMES.map(([v, name]) => <button key={v} type="button" role="radio" aria-checked={pin === v} aria-pressed={pin === v} onClick={() => setPin(v)}>{name}</button>)}</div>
+      <p className="hint">{pin ? "This look stays on all year. Tap an icon to save it." : "Santa hats in December, winter gear in January and February, everyday after that. Tap an icon to save it."}</p>
+      <div className="icons">{ICONS.filter((x) => ids.includes(x.id)).map((x) => { const why = off?.(x.id) ?? ""; return <button key={x.id} type="button" aria-pressed={faceOf(who) === x.id && pinOf(who) === pin} disabled={!!why} aria-label={x.name + (why ? `, ${why}` : "")} onClick={() => onPick(x.id + pin)}><Icon id={x.id} look={look} /><small>{why || x.name}</small></button>; })}</div></>
+  );
+}
