@@ -12,7 +12,7 @@ function App() {
   const q = new URLSearchParams(location.hash.slice(1));
   if (spot.tab === "manage") return <><Status /><div id="rest"><AdminPage s={spot.s} /></div><MoreSheet /></>;
   const code = q.has("admin") ? "" : q.get("k") ?? location.hash.slice(1);
-  return <><Status /><div id="rest"><FamilyPage key={code} code={code} tab={spot.tab} /></div><MoreSheet /></>;
+  return <><Status /><div id="rest"><FamilyPage key={code} code={code} tab={spot.tab} at={spot.s} /></div><MoreSheet /></>;
 }
 // Dress up before the first paint, so the theme never flashes in.
 const was = store.get("fam-theme");

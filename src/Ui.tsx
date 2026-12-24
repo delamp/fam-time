@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "react";
-import { PLACE, everyone, iso, longDate, lookNow, monthName, outing, shortDate, today, weekday, type Free, type Ranked } from "./data";
+import { PLACE, everyone, iso, longDate, lookNow, monthName, outing, shortDate, today, weekday, type Free, type Ranked, kids, withKids, together, eventName, type Round } from "./data";
 import { hasMore, openMore } from "./More";
 import { names } from "./shared";
 import { Art } from "./Art";
@@ -50,13 +50,14 @@ export const Dock = ({ children, bar = true }: { children: ComponentChildren; ba
 
 /** One month to tap. Brighter days work for more people. */
 export function MonthGrid({ month, on, tap, free, me }: { month: string; on: number[]; tap: (d: number) => void; free: Free[]; me?: string }) {
-  const m = monthName(month), last = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate(), all = everyone().length;
+  const m = monthName(month), last = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate(), all = everyone().length + kids().length;
+  const whole = withKids([...free.filter((f) => f.month === month && f.person !== me), ...(me ? [{ person: me, month, days: on }] : [])]);
   return (
     <div className="grid" role="group" aria-label={m}>
       {["S", "M", "T", "W", "T", "F", "S"].map((d, i) => <span key={i} className="dow" aria-hidden="true">{d}</span>)}
       {Array.from({ length: last }, (_, i) => i + 1).map((d) => {
         const date = iso(month, d), picked = on.includes(d), gone = date < today();
-        const n = free.filter((f) => f.month === month && f.person !== me && f.days.includes(d)).length + (me && picked ? 1 : 0);
+        const n = whole.filter((f) => f.days.includes(d)).length;
         return <button type="button" key={date} className="day" disabled={gone} aria-pressed={picked} aria-label={`${longDate(date)}. ${me && picked ? "You’re free. " : ""}${n} of ${all} free`} onClick={() => tap(d)}
           style={{ gridColumnStart: d === 1 ? weekday(date) + 1 : undefined, background: gone || !n ? undefined : `color-mix(in srgb, var(--m) ${Math.round(18 + (82 * n) / all)}%, #fff)` }}><b>{d}</b><small>{n && !gone ? n : ""}</small></button>;
       })}
@@ -101,4 +102,10 @@ export function RankGrid({ dates, list, marked, onTap }: { dates: string[]; list
   return <>{[...new Set(dates.map((x) => x.slice(0, 7)))].map((m) => { const last = new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0).getDate(); return (
     <section key={m} className="calbox"><h2>{monthName(m)}</h2><div className="grid">{["S", "M", "T", "W", "T", "F", "S"].map((x, i) => <span key={i} className="dow" aria-hidden="true">{x}</span>)}
       {Array.from({ length: last }, (_, i) => { const x = iso(m, i + 1), at = list.indexOf(x), ask = dates.includes(x); return <button key={x} type="button" className={"day rday" + (at >= 0 && at < 3 ? " placed" : "")} style={i === 0 ? { gridColumnStart: weekday(x) + 1 } : undefined} disabled={!ask} aria-pressed={at >= 0} aria-label={`${longDate(x)}${at >= 0 ? `, ${PLACE[at] ?? "also works"}` : ""}`} onClick={() => onTap(x)}><b>{i + 1}</b><small>{at < 0 ? (marked.includes(x) ? "free" : "") : PLACE[at] ?? "✓"}</small></button>; })}</div></section>); })}</>;
+}
+
+/** One outing in a list. The bright tag means it's waiting on you. */
+export function EventRow({ r, sub, tag, onClick }: { r: Round; sub: ComponentChildren; tag?: string; onClick: () => void }) {
+  const id = r.result?.option ?? (r.options.length === 1 ? r.options[0] : ""), treat = r.result?.treat ?? r.treat;
+  return <li><button type="button" className={"event" + (tag ? " needs" : "")} onClick={onClick}><span className="art">{id ? <Art id={id} /> : <span className="leaf" aria-hidden="true">{monthName(r.month).slice(0, 3)}</span>}</span><span className="words"><b>{eventName(r)}</b><span>{sub}</span>{treat && id && <strong>It’s on {treat}</strong>}{tag && <em>{tag}</em>}</span><svg className="go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.600" strokeLinecap="round" strokeLinejoin="round" /></svg></button></li>;
 }

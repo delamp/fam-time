@@ -6,7 +6,7 @@ import { store } from "./shared";
 const PAGES = [
   ["Tap the days that work", "Your favorite day first, then your second and third. Then tap any others you can make, and send."],
   ["See who’s in", "Faces light up as people answer. Once you’ve answered, you can see which day is winning."],
-  ["Vote on what we do", "Sometimes we’ll have a day but not a plan. Tap your top three, favorite first."],
+  ["Vote on what we do", "When the place isn’t picked yet, tap your top three, favorite first. The highest score wins."],
   ["Get the plan", "When it’s set, you’ll see the day, the place and what time to leave your house."],
   ["Mark your free days", "Tap Calendar anytime to mark the days you’re free, or to see when everyone else is."],
   ["Make it yours", "Tap Me to change your icon. You can replay this guide there, too."],

@@ -1,15 +1,19 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState, type FormEvent } from "react";
-import { DINNERS, HOUSES, OUTINGS, PEOPLE, PLACE, dayWords, ranked, weekday, bestDays, clock, decided, everyone, faceOf, homeOf, iso, longDate, lookNow, monthName, nextMonths, outing, seasonIndex, seasonLook, shortDate, style, today, wearer, type AdminState, type Answer, type PersonLink, type Round, type Style } from "./data";
+import { DINNERS, HOUSES, OUTINGS, PEOPLE, PLACE, dayWords, ranked, weekday, bestDays, clock, decided, everyone, faceOf, homeOf, iso, longDate, lookNow, monthName, nextMonths, outing, seasonIndex, seasonLook, shortDate, style, today, wearer, type AdminState, type Answer, type PersonLink, type Round, type Style, together, eventName, type AdminEv } from "./data";
 import { Plan } from "./Family";
 import { Face, ICONS, Icon, IconGrid } from "./Face";
 import { Art } from "./Art";
 import { back, go } from "./nav";
 import { ApiError, HOME, Loading, Sure, api, changeCount, names, ownLink, resultText, say, shareText, store, useAct, useSaved } from "./shared";
-import { By, Dock, Going, Hero, MonthBar, MonthGrid, Note, Places, RankGrid, RankRow, Roster, Row, Score, TabBar, reorder, soon } from "./Ui";
+import { By, Dock, Going, Hero, MonthBar, MonthGrid, Note, Places, RankGrid, RankRow, Roster, Row, Score, TabBar, reorder, soon, EventRow } from "./Ui";
 
 type Run = (body: Record<string, unknown>, done?: string) => Promise<boolean>;
-type Page = { s: AdminState; run: Run; busy: boolean };
+/** Inside one outing, answers and votes are that outing's own. */
+type Scoped = AdminState & { answers: Answer[]; votes: Answer[] };
+type Page = { s: Scoped; run: Run; busy: boolean };
+/** A page inside one outing. The outing's id rides along after the @. */
+const inside = (r: Round, page: string) => void go("manage", `${page}@${r.id}`);
 
 /** What the person sees while each thing is happening. */
 const DOING: Record<string, string> = {
@@ -71,79 +75,100 @@ export function AdminPage({ s: at }: { s: string }) {
         <button className="btn primary" disabled={busy || !pass}>{busy ? <><i className="spin" />One moment…</> : mode === "setup" ? "Save passcode" : "Sign in"}</button></form>
         {mode === "login" && <p className="hint">Forgot it? Open your Google Sheet and use the Fam Time menu to reset it.{store.get("fam-code") && <> Not planning anything? <a href={`#${store.get("fam-code")}`}>Go to my page</a></>}</p>}</main></>
   );
-  const p: Page = { s, run, busy }, r = s.round, live = !!r && (r.stage === "dates" || r.stage === "vote"), [page, arg = ""] = at.split(":");
+  const cut = at.lastIndexOf("@"), path = cut < 0 ? at : at.slice(0, cut), ev = cut < 0 ? undefined : s.events.find((x) => x.round.id === at.slice(cut + 1)), r = ev?.round;
+  const p: Page = { s: { ...s, answers: ev?.answers ?? [], votes: ev?.votes ?? [] }, run, busy }, live = !!r && (r.stage === "dates" || r.stage === "vote"), [page, arg = ""] = path.split(":"), rest = path.slice(page.length + 1);
   const body = page === "people" ? <People {...p} /> : page === "person" && everyone().includes(arg) ? <Person key={arg} who={arg} {...p} /> : page === "look" ? <Look {...p} /> : page === "icons" ? <IconList {...p} />
     : page === "passcode" ? <Passcode {...p} onOut={() => { store.set("fam-token", ""); setS(null); setMode("login"); void go("manage"); }} />
-    : page === "plan" && !live ? <Start step={arg} {...p} /> : page === "vote" && r?.stage === "dates" && !decided(r) ? <StartVote key={arg} date={arg} r={r} {...p} />
-    : page === "post" && live && r ? <Post key={arg} pick={at.slice(5)} r={r} {...p} /> : page === "more" && r ? <More r={r} {...p} /> : page === "treat" && r && (decided(r) || r.result) ? <Treat key={r.id} r={r} {...p} /> : page === "days" && r?.stage === "dates" ? <Days key={r.id} r={r} {...p} /> : null;
+    : page === "plan" ? <Start step={arg} {...p} /> : !r ? null
+    : page === "event" ? (live ? <Live key={r.id + r.stage} r={r} {...p} /> : <Settled key={r.id} r={r} {...p} />)
+    : page === "vote" && r.stage === "dates" && !r.options.length ? <StartVote key={arg} date={arg} r={r} {...p} />
+    : page === "post" && live ? <Post key={rest} date={rest.slice(0, 10)} option={rest.slice(11)} r={r} {...p} /> : page === "more" ? <More r={r} {...p} /> : page === "treat" && (decided(r) || r.result) ? <Treat key={r.id} r={r} {...p} /> : page === "days" && r.stage === "dates" ? <Days key={r.id} r={r} {...p} /> : null;
   return <><div inert={busy} aria-busy={busy}>{body ?? <ManageHome {...p} />}</div>{!(body && ["plan", "vote", "post", "days", "treat"].includes(page)) && Bar}</>;
 }
 
 const waitingOn = (l: Answer[]) => everyone().filter((h) => !l.some((v) => v.person === h));
 /** The message that goes with the answer we're waiting for. */
 const askText = (r: Round) => { const m = monthName(r.month), set = decided(r), by = shortDate(r.deadline);
-  return r.stage === "vote" ? `Fam Time is on for ${longDate(r.date)}! Rank your top three things to do by ${by}:` : `Fam Time: ${set ? `we’re doing ${outing(set).name} in ${m}!${r.treat ? ` It’s on ${r.treat}.` : ""}` : `are we doing something in ${m}?`} Tap the days that work for you, favorite first, by ${by}:`; };
+  return r.stage === "vote" ? `Fam Time is on for ${longDate(r.date)}! Rank your top three things to do by ${by}:` : together(r) ? `Fam Time: let’s plan our ${m} outing! Tap the days that work and rank your top three places by ${by}:` : `Fam Time: ${set ? `we’re doing ${outing(set).name} in ${m}!${r.treat ? ` It’s on ${r.treat}.` : ""}` : `are we doing something in ${m}?`} Tap the days that work for you, favorite first, by ${by}:`; };
 const invite = (x: PersonLink) => `Hey ${x.person}! This is your own link to Fam Time, where we pick what we’re doing next. Tap it and follow the steps to put it on your phone. It’s just for you, so please don’t forward it: ${ownLink(x.code)}`;
 const LOOKS = { christmas: "Christmas", winter: "Winter", base: "Everyday" };
 const Person1 = (p: string) => void go("manage", "person:" + p);
 
-/** Opens on whatever needs doing next. Everything else is a tap away underneath. */
-function ManageHome({ s, run, busy }: Page) {
-  const r = s.round, inn = s.links.filter((x) => x.at).map((x) => x.person);
-  const over = !!r?.result && r.result.date < today(), live = !!r && (r.stage === "dates" || r.stage === "vote");
+/** Where one outing stands, in a few words. */
+const evState = (x: AdminEv) => { const r = x.round, n = (r.stage === "vote" ? x.votes : x.answers).length;
+  return r.result ? `Set for ${shortDate(r.result.date)}, ${clock(r.result.time)}` : r.stage === "skipped" ? "Skipped" : `${r.stage === "vote" ? `Voting for ${shortDate(r.date)}` : together(r) ? "Picking a day and a place" : "Picking a day"}. ${n} of ${everyone().length} have answered.${r.open ? "" : " Closed."}`; };
+/** Everyone has answered, or time is up: now it's on whoever runs things. */
+const evReady = (x: AdminEv) => { const r = x.round; return (r.stage === "dates" || r.stage === "vote") && (!r.open || !waitingOn(r.stage === "vote" ? x.votes : x.answers).length); };
+
+/** Every outing that's still ahead, and a way to start the next one. */
+function ManageHome({ s }: Page) {
+  const inn = s.links.filter((x) => x.at).map((x) => x.person), list = s.events, fresh = !list.length && !s.past.length, name = s.first ? outing(s.first.outing).name : "";
   const Menu = (
     <ul className="menu">
-      {r && ((r.stage === "dates" && decided(r)) || (r.result && r.result.date >= today())) && <Row title="Who’s paying" sub={(r.result?.treat ?? r.treat) ? `It’s on ${r.result?.treat ?? r.treat}` : "Each house covers its own"} icon={<Pic d="M3 7h18v11H3zM3 11h18M7 15h4" />} onClick={() => void go("manage", "treat")} />}
-      {r?.stage === "dates" && <Row title="Add or remove days" sub={`${r.dates.length} ${r.dates.length === 1 ? "day" : "days"} to pick from`} icon={<Pic d="M4 5.500h16V20H4zM4 10h16M8.500 3v4M15.500 3v4M12 12.500v5M9.500 15h5" />} onClick={() => void go("manage", "days")} />}
-      {live && <Row title={`Change or delete ${monthName(r.month)}`} sub="Deadline, skip it, start over" icon={<Pic d="M4 20l1-5L16.500 3.500l4 4L9 19zM14 6l4 4" />} onClick={() => void go("manage", "more")} />}
       <Row title="The family" sub={inn.length === everyone().length ? "Everyone’s in" : `${inn.length} of ${everyone().length} have opened their link`} icon={<Pic d="M8.500 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20q.5-6 6-6t6 6M15.500 11a3 3 0 1 0 0-6M17 14.500q4 .5 4.500 5.500" />} onClick={() => void go("manage", "people")} />
       <Row title="Theme and icons" sub={`${LOOKS[lookNow()]} is on`} icon={<Pic d="M12 3.500l2.500 5.500 6 .7-4.500 4 1.300 6L12 16.700 6.700 19.700l1.300-6-4.500-4 6-.7z" />} onClick={() => void go("manage", "look")} />
       <Row title="Passcode" sub="Change it or sign out" icon={<Pic d="M6 11h12v9H6zM8.500 11V7.500a3.500 3.500 0 0 1 7 0V11" />} onClick={() => void go("manage", "passcode")} />
     </ul>
   );
-  if (live && r) return <Live key={r.id + r.stage} r={r} s={s} run={run} busy={busy} menu={Menu} />;
-  if (r?.result && !over) return (
-    <><Hero title={`${outing(r.result.option).name} is set`} sub={`${longDate(r.result.date)}, ${clock(r.result.time)}`} />
-      <main className="page"><section className="panel"><h2>Let everyone know</h2><p>The plan is in the app. A text makes sure nobody misses it.</p>
-        <button className="btn primary" onClick={() => void shareText(`${resultText(r.result!)} Details: ${HOME}`)}>Text the plan</button><button className="btn" onClick={() => void go("manage", "more")}>Change this plan</button></section>
-        <button className="btn" onClick={() => void go("manage", "plan:1")}>Plan the next one</button>{Menu}</main></>
-  );
-  const fresh = !r, name = s.first ? outing(s.first.outing).name : "";
+  if (list.length) { const n = list.filter(evReady).length; return (
+    <><Hero title="Your outings" sub={n ? `${n === 1 ? "One is" : `${n} are`} ready for you to decide.` : "Tap one to see answers or change it."} />
+      <main className="page"><ul className="events">{list.map((x) => <EventRow key={x.round.id} r={x.round} sub={evState(x)} tag={evReady(x) ? "Ready to decide" : ""} onClick={() => inside(x.round, "event")} />)}</ul>
+        <button className="btn primary" onClick={() => void go("manage", "plan:1")}>Plan the next outing</button>
+        <section><h2>Everything else</h2>{Menu}</section></main></>
+  ); }
   return (
-    <><Hero title={fresh ? "Let’s get this started" : "Ready for the next one?"} sub={fresh ? "Two things to do, and the app walks you through both." : r?.stage === "skipped" ? `We’re skipping ${monthName(r.month)}.` : ""} />
+    <><Hero title={fresh ? "Let’s get this started" : "Ready for the next one?"} sub={fresh ? "Two things to do, and the app walks you through both." : ""} />
       <main className="page">
         {fresh && inn.length < everyone().length && <section className="panel"><h2>1. Get everyone in</h2><p>Text each person their own link. {inn.length ? `${inn.length} of ${everyone().length} are in so far.` : "Nobody has opened theirs yet."}</p><Roster done={inn} onTap={Person1} word="opened their link" /><button className="btn primary" onClick={() => void go("manage", "people")}>Send the links</button></section>}
         <section className="panel"><h2>{fresh && inn.length < everyone().length ? "2. " : ""}{fresh && name ? `Find a day for ${name}` : "Plan an outing"}</h2><p>{fresh && name ? "The outing is picked. All that’s left is a day that works." : "Pick some days, ask the family, then get it booked."}</p>
-          <button className={fresh && inn.length < everyone().length ? "btn" : "btn primary"} onClick={() => void go("manage", "plan:1")}>Start planning</button>
-          {r?.stage === "skipped" && <button className="btn" onClick={() => void go("manage", "more")}>Never mind, find a day for {monthName(r.month)}</button>}</section>
+          <button className={fresh && inn.length < everyone().length ? "btn" : "btn primary"} onClick={() => void go("manage", "plan:1")}>Start planning</button></section>
         {Menu}</main></>
+  );
+}
+/** The things you can change about one outing. */
+const EventMenu = ({ r }: { r: Round }) => (
+  <ul className="menu">
+    {(decided(r) || r.result) && <Row title="Who’s paying" sub={(r.result?.treat ?? r.treat) ? `It’s on ${r.result?.treat ?? r.treat}` : "Each house covers its own"} icon={<Pic d="M3 7h18v11H3zM3 11h18M7 15h4" />} onClick={() => inside(r, "treat")} />}
+    {r.stage === "dates" && <Row title="Add or remove days" sub={`${r.dates.length} ${r.dates.length === 1 ? "day" : "days"} to pick from`} icon={<Pic d="M4 5.500h16V20H4zM4 10h16M8.500 3v4M15.500 3v4M12 12.500v5M9.500 15h5" />} onClick={() => inside(r, "days")} />}
+    <Row title={r.stage === "posted" ? "Change or delete this plan" : `Change or delete ${monthName(r.month)}`} sub={r.stage === "posted" ? "Pick another day, start over" : "Deadline, skip it, start over"} icon={<Pic d="M4 20l1-5L16.500 3.500l4 4L9 19zM14 6l4 4" />} onClick={() => inside(r, "more")} />
+  </ul>
+);
+/** The plan is posted, or the month is skipped. */
+function Settled({ r }: Page & { r: Round }) {
+  return r.result ? (
+    <><Hero up="manage" title={`${outing(r.result.option).name} is set`} sub={`${longDate(r.result.date)}, ${clock(r.result.time)}`} />
+      <main className="page"><Going id={r.result.option} treat={r.result.treat} /><section className="panel"><h2>Let everyone know</h2><p>The plan is in the app. A text makes sure nobody misses it.</p>
+        <button className="btn primary" onClick={() => void shareText(`${resultText(r.result!)} Details: ${HOME}`)}>Text the plan</button></section><EventMenu r={r} /></main></>
+  ) : (
+    <><Hero up="manage" title={`We’re skipping ${monthName(r.month)}`} sub="The family can see that." /><main className="page"><button className="btn primary" onClick={() => inside(r, "more")}>Never mind, find a day for {monthName(r.month)}</button></main></>
   );
 }
 const Pic = ({ d }: { d: string }) => <svg className="pic" viewBox="0 0 24 24" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
 /** While answers come in: who's in, what's winning, and one button to move on. */
-function Live({ r, s, busy, menu }: Page & { r: Round; menu: ComponentChildren }) {
-  const finding = r.stage === "dates", set = finding ? decided(r) : "", m = monthName(r.month), list = finding ? s.answers : s.votes, waiting = waitingOn(list);
-  const opts = finding ? r.dates : r.options, order = ranked(opts, list, finding);
-  const [pick, setPick] = useState(""), [all, setAll] = useState(false), can = (o: string) => (finding ? list.filter((v) => !v.dates.includes(o)).map((v) => v.person) : []);
-  const cant = finding ? [] : s.answers.filter((v) => !v.dates.includes(r.date)).map((v) => v.person);
-  const label = (o: string) => (finding ? shortDate(o) : outing(o).name);
+function Live({ r, s, busy }: Page & { r: Round }) {
+  const finding = r.stage === "dates", both = together(r), set = finding ? decided(r) : "", m = monthName(r.month), list = finding ? s.answers : s.votes, waiting = waitingOn(list);
+  const [day, setDay] = useState(finding ? "" : r.date), [place, setPlace] = useState(set), [all, setAll] = useState(false);
+  const cant = finding ? [] : s.answers.filter((v) => !v.dates.includes(r.date)).map((v) => v.person), picked = both ? !!(day && place) : finding ? !!day : !!place;
+  const Choices = ({ days }: { days: boolean }) => { const pick = days ? day : place, setPick = days ? setDay : setPlace, order = ranked(days ? r.dates : r.options, list, days); return (
+    <section><h2>{days ? "Tap the day we’re going with" : "Tap the outing we’re going with"}</h2>
+      <div className="choices" role="radiogroup">{order.filter((x, i) => !days || all || order.length <= 8 || i < 6 || x.id === pick).map((x) => { const o = x.id, no = days ? list.filter((v) => !v.dates.includes(o)).map((v) => v.person) : []; return (
+        <button key={o} type="button" role="radio" aria-checked={pick === o} className={x.top ? "top" : ""} onClick={() => setPick(pick === o ? "" : o)}>
+          {!days && <Art id={o} />}<span><b>{days ? longDate(o) : outing(o).name}</b><Places x={x} days={days} />{no.length > 0 && x.people.length > 0 && <small>Can’t: {names(no)}</small>}</span><Score x={x} days={days} /></button>); })}</div>
+      {days && !all && order.length > 8 && <button type="button" className="btn" onClick={() => setAll(true)}>Show all {order.length} days</button>}
+      {list.length > 0 && <p className="hint">{days ? "The day the most people can make is on top. Rankings break a tie." : "First choice is 3 points, second is 2, third is 1."}</p>}
+      {!days && cant.length > 0 && <p className="hint">{names(cant)} can’t make {shortDate(r.date)}.</p>}</section>); };
+  const word = finding ? "answered" : "voted";
   return (
-    <><Hero title={waiting.length ? `${list.length} of ${everyone().length} have ${finding ? "answered" : "voted"}` : `Everyone has ${finding ? "answered" : "voted"}!`} sub={`${finding ? `Finding a day in ${m}` : `Voting for ${shortDate(r.date)}`}. ${r.open ? `Open until ${shortDate(r.deadline)}.` : "It’s closed now."}`}><Roster done={list.map((v) => v.person)} onTap={Person1} word={finding ? "answered" : "voted"} /></Hero>
+    <><Hero up="manage" title={waiting.length ? `${list.length} of ${everyone().length} have ${word}` : `Everyone has ${word}!`} sub={`${both ? `Finding a day and a place for ${m}` : finding ? `Finding a day in ${m}` : `Voting for ${shortDate(r.date)}`}. ${r.open ? `Open until ${shortDate(r.deadline)}.` : "It’s closed now."}`}><Roster done={list.map((v) => v.person)} onTap={Person1} word={word} /></Hero>
       <main className="page">
-        {r.open && waiting.length > 0 && <section><button className={list.length < everyone().length / 2 && !pick ? "btn primary" : "btn"} onClick={() => void shareText(`${askText(r)} ${HOME}`)}>{list.length ? "Text the group a reminder" : "Text the family group"}</button><p className="hint">Or tap a face to text just that person.</p></section>}
+        {r.open && waiting.length > 0 && <section><button className={list.length < everyone().length / 2 && !picked ? "btn primary" : "btn"} onClick={() => void shareText(`${askText(r)} ${HOME}`)}>{list.length ? "Text the group a reminder" : "Text the family group"}</button><p className="hint">Or tap a face to text just that person.</p></section>}
         {set && <Going id={set} treat={r.treat} />}
-        <section><h2>{finding ? "Tap the day we’re going with" : "Tap the outing we’re going with"}</h2>
-          <div className="choices" role="radiogroup">{order.filter((x, i) => all || order.length <= 8 || i < 6 || x.id === pick).map((x) => { const o = x.id, no = can(o); return (
-            <button key={o} type="button" role="radio" aria-checked={pick === o} className={x.top ? "top" : ""} onClick={() => setPick(pick === o ? "" : o)}>
-              {!finding && <Art id={o} />}<span><b>{finding ? longDate(o) : outing(o).name}</b><Places x={x} days={finding} />{no.length > 0 && x.people.length > 0 && <small>Can’t: {names(no)}</small>}</span><Score x={x} days={finding} /></button>); })}</div>
-          {!all && order.length > 8 && <button type="button" className="btn" onClick={() => setAll(true)}>Show all {order.length} days</button>}
-          {list.length > 0 && <p className="hint">{finding ? "The day the most people can make is on top. Rankings break a tie." : "First choice is 3 points, second is 2, third is 1."}</p>}
-          {cant.length > 0 && <p className="hint">{names(cant)} can’t make {shortDate(r.date)}.</p>}</section>
+        {finding && Choices({ days: true })}{!set && r.options.length > 0 && Choices({ days: false })}
         {list.some((v) => v.note) && <section><h2>Notes</h2>{list.filter((v) => v.note).map((v) => <p key={v.person} className="said"><Face who={v.person} /><span><b>{v.person}</b> {v.note}</span></p>)}</section>}
-        {menu}
+        <EventMenu r={r} />
       </main>
-      {pick && <Dock><button className="btn primary" disabled={busy} onClick={() => void go("manage", finding && !set ? `vote:${pick}` : `post:${pick}`)}>Go with {label(pick)}</button></Dock>}
+      {(picked || (both && (day || place))) && <Dock><button className="btn primary" disabled={busy || !picked} onClick={() => inside(r, finding && !r.options.length ? `vote:${day}` : `post:${day}|${place}`)}>{!picked ? (day ? "Now tap a place" : "Now tap a day") : both ? `Go with ${outing(place).name}, ${shortDate(day)}` : `Go with ${finding ? shortDate(day) : outing(place).name}`}</button></Dock>}
     </>
   );
 }
@@ -162,17 +187,18 @@ function Days({ r, s, run, busy }: Page & { r: Round }) {
       <main className="page"><section className="calbox"><MonthGrid month={r.month} on={on.filter((x) => x.startsWith(r.month)).map((x) => Number(x.slice(8)))} tap={(d) => { const x = iso(r.month, d); setOn(on.includes(x) ? on.filter((y) => y !== x) : [...on, x]); }} free={s.free} /><Quick month={r.month} on={on} set={setOn} /></section>
         {hit.length > 0 && <p className="hint">{names(hit)} picked a day you’re taking away. That day comes off their answer.</p>}
         {added.length > 0 && s.answers.length > 0 && <p className="hint">{names(s.answers.map((v) => v.person))} already answered. Text them to look at the new days.</p>}</main>
-      <Dock bar={false}><button className="btn primary" disabled={busy || !on.length || (!gone.length && !added.length)} onClick={() => void run({ action: "setdates", roundId: r.id, dates: [...on].sort() }, "The days are updated.").then((ok) => { if (ok) void go("manage"); })}>{!on.length ? "Tap at least one day" : gone.length || added.length ? `Save ${on.length} ${on.length === 1 ? "day" : "days"}` : "Nothing changed yet"}</button></Dock></>
+      <Dock bar={false}><button className="btn primary" disabled={busy || !on.length || (!gone.length && !added.length)} onClick={() => void run({ action: "setdates", roundId: r.id, dates: [...on].sort() }, "The days are updated.").then((ok) => { if (ok) back("manage"); })}>{!on.length ? "Tap at least one day" : gone.length || added.length ? `Save ${on.length} ${on.length === 1 ? "day" : "days"}` : "Nothing changed yet"}</button></Dock></>
   );
 }
 
 /** Starting a month: what, which days, and by when. One question at a time. */
 function Start({ step, s, run, busy }: Page & { step: string }) {
-  const plan = s.round ? null : s.first, all = nextMonths(12), last = s.round?.month ?? "";
+  const plan = s.first, all = nextMonths(12), last = s.events.reduce((a, x) => (x.round.month > a ? x.round.month : a), "");
   const [pick, setPick] = useSaved("fam-new-pick", plan?.outing ?? ""), [other, setOther] = useSaved("fam-new-other", ""), [note, setNote] = useSaved("fam-new-note", plan?.note ?? "");
   const [month, setMonth] = useSaved("fam-new-month", all.find((x) => x > last && x > all[0]) ?? all[1]), [days, setDays] = useSaved<string[]>("fam-new-days", []), [by, setBy] = useSaved("fam-new-by", "");
   const at = Math.max(0, all.indexOf(month)), dates = days.filter((x) => x.startsWith(all[at]) && x >= today()).sort(), what = pick === "other" ? "custom:" + other.trim() : pick;
   const [treat, setTreat] = useSaved("fam-new-treat", plan?.treat ?? "");
+  const [opts, setOpts] = useSaved<string[]>("fam-new-opts", []), [custom, setCustom] = useState("");
   const [voting, setVoting] = useState(!pick), limit = dates[0] ?? "", until = by && by >= today() && (!limit || by <= limit) ? by : soon(limit), m = monthName(all[at]);
   const free = s.free, best = bestDays(free, all[at]).slice(0, 3);
   const tap = (d: number) => { const x = iso(all[at], d); if (days.includes(x)) setDays(days.filter((y) => y !== x)); else setDays([...days, x]); };
@@ -184,17 +210,19 @@ function Start({ step, s, run, busy }: Page & { step: string }) {
   );
   if (step === "3" && dates.length) return (
     <><Hero up="manage" title="When do you need answers?" sub={`You’re asking about ${dayWords(dates, names)}.`} />
-      <main className="page">{pick && <><Going id={what} treat={treat} /><Payer value={treat} set={setTreat} /></>}<By label="Answer by" value={until} set={setBy} limit={limit} />
+      <main className="page">{!pick && opts.length > 0 && <p>They’ll also rank their top three from {names(opts.map((x) => outing(x).name))}.</p>}{pick && <><Going id={what} treat={treat} /><Payer value={treat} set={setTreat} /></>}<By label="Answer by" value={until} set={setBy} limit={limit} />
         <Note label="Message to everyone" open="Add a message" value={note} set={setNote} max={400} /></main>
-      <Dock bar={false}><button className="btn primary" disabled={busy} onClick={() => void run({ action: "create", month: all[at], dates, deadline: until, note, pick: pick ? what : "", treat: pick ? treat : "" }, "It’s live. Now text the family.").then((ok) => { if (ok) { ["pick", "other", "note", "month", "days", "by", "treat"].forEach((x) => store.set("fam-new-" + x, "")); void go("manage"); } })}>Ask the family</button><p className="hint">Nobody gets a message until you text them.</p></Dock></>
+      <Dock bar={false}><button className="btn primary" disabled={busy} onClick={() => void run({ action: "create", month: all[at], dates, deadline: until, note, pick: pick ? what : "", options: pick ? [] : opts, treat: pick ? treat : "" }, "It’s live. Now text the family.").then((ok) => { if (ok) { ["pick", "other", "note", "month", "days", "by", "treat", "opts"].forEach((x) => store.set("fam-new-" + x, "")); void go("manage"); } })}>Ask the family</button><p className="hint">Nobody gets a message until you text them.</p></Dock></>
   );
-  const ready = voting || (pick === "other" ? other.trim().length > 1 : !!pick);
+  const ready = voting ? opts.length > 2 : (pick === "other" ? other.trim().length > 1 : !!pick);
   return (
     <><Hero up="manage" title="What are we doing?" sub={plan && pick === plan.outing && !voting ? plan.note : ""} />
-      <main className="page"><div className="two" role="radiogroup"><button type="button" role="radio" aria-checked={!voting} onClick={() => setVoting(false)}><b>We already know</b><small>Skip the vote</small></button><button type="button" role="radio" aria-checked={voting} onClick={() => setVoting(true)}><b>Let the family vote</b><small>Once we have a day</small></button></div>
+      <main className="page"><div className="two" role="radiogroup"><button type="button" role="radio" aria-checked={!voting} onClick={() => setVoting(false)}><b>We already know</b><small>Skip the vote</small></button><button type="button" role="radio" aria-checked={voting} onClick={() => setVoting(true)}><b>Let the family vote</b><small>Days and places together</small></button></div>
         {!voting && <><Outings one on={pick ? [pick] : []} tap={(x) => setPick(x)} date={all[at] + "-15"} /><label className="outing"><input type="radio" name="o" checked={pick === "other"} onChange={() => setPick("other")} /><i className="blank" aria-hidden="true">+</i><span><b>Something else</b></span></label>
-          {pick === "other" && <label className="field">What is it?<input maxLength={80} value={other} onChange={(e) => setOther(e.currentTarget.value)} /></label>}</>}</main>
-      <Dock bar={false}><button className="btn primary" disabled={!ready} onClick={() => { if (voting) setPick(""); void go("manage", "plan:2"); }}>{ready ? "Next, pick some days" : "Tap an outing"}</button></Dock></>
+          {pick === "other" && <label className="field">What is it?<input maxLength={80} value={other} onChange={(e) => setOther(e.currentTarget.value)} /></label>}</>}
+        {voting && <section><h2>Which places can they pick from?</h2><p>Tap 3 to 6. Everyone ranks their top three while they pick their days.</p><Several opts={opts} setOpts={setOpts} custom={custom} setCustom={setCustom} date={all[at] + "-15"} />
+          <button type="button" className="inline" onClick={() => { setPick(""); setOpts([]); void go("manage", "plan:2"); }}>Just ask for days, and pick places later</button></section>}</main>
+      <Dock bar={false}><button className="btn primary" disabled={!ready} onClick={() => { if (voting) setPick(""); void go("manage", "plan:2"); }}>{ready ? "Next, pick some days" : voting ? `Pick ${3 - opts.length} more` : "Tap an outing"}</button></Dock></>
   );
 }
 
@@ -207,16 +235,22 @@ function Outings({ on, tap, date, one }: { on: string[]; tap: (id: string) => vo
     {!all && <button type="button" className="inline" onClick={() => setAll(true)}>Show all {list.length} outings</button>}</div>;
 }
 
-function StartVote({ date, r, run, busy }: Page & { date: string; r: Round }) {
-  const k = `fam-set-${r.id}`, [opts, setOpts] = useSaved<string[]>(k + "o", []), [by, setBy] = useState(soon(date)), [note, setNote] = useSaved(k + "n", ""), [custom, setCustom] = useState("");
+/** Choose three to six places, plus anything that isn't in the book. */
+function Several({ opts, setOpts, custom, setCustom, date }: { opts: string[]; setOpts: (x: string[]) => void; custom: string; setCustom: (x: string) => void; date: string }) {
   const tap = (id: string) => (opts.includes(id) ? setOpts(opts.filter((x) => x !== id)) : opts.length < 6 ? setOpts([...opts, id]) : say("err", "Six is the most. Untick one first."));
   return (
+    <><Outings on={opts} tap={tap} date={date} />
+      {opts.filter((x) => x.startsWith("custom:")).map((x) => <p key={x} className="own"><b>{x.slice(7)}</b><button type="button" className="inline" onClick={() => tap(x)}>Remove</button></p>)}
+      <div className="add"><label className="field">Something else<input maxLength={80} value={custom} onChange={(e) => setCustom(e.currentTarget.value)} /></label><button type="button" className="btn" disabled={custom.trim().length < 2 || opts.length > 5} onClick={() => { tap("custom:" + custom.trim()); setCustom(""); }}>Add it</button></div></>
+  );
+}
+function StartVote({ date, r, run, busy }: Page & { date: string; r: Round }) {
+  const k = `fam-set-${r.id}`, [opts, setOpts] = useSaved<string[]>(k + "o", []), [by, setBy] = useState(soon(date)), [note, setNote] = useSaved(k + "n", ""), [custom, setCustom] = useState("");
+  return (
     <><Hero up="manage" title="What should they vote on?" sub={`For ${longDate(date)}. Pick 3 to 6, so everyone can rank a top three.`} />
-      <main className="page"><section><Outings on={opts} tap={tap} date={date} />
-        {opts.filter((x) => x.startsWith("custom:")).map((x) => <p key={x} className="own"><b>{x.slice(7)}</b><button type="button" className="inline" onClick={() => tap(x)}>Remove</button></p>)}
-        <div className="add"><label className="field">Something else<input maxLength={80} value={custom} onChange={(e) => setCustom(e.currentTarget.value)} /></label><button type="button" className="btn" disabled={custom.trim().length < 2 || opts.length > 5} onClick={() => { tap("custom:" + custom.trim()); setCustom(""); }}>Add it</button></div></section>
+      <main className="page"><section><Several opts={opts} setOpts={setOpts} custom={custom} setCustom={setCustom} date={date} /></section>
         <By label="Vote by" value={by} set={setBy} limit={date} /><Note label="Message on the ballot" open="Add a message" value={note} set={setNote} max={400} /></main>
-      <Dock bar={false}><button className="btn primary" disabled={busy || opts.length < 3 || !by} onClick={() => void run({ action: "setdate", roundId: r.id, date, options: opts, deadline: by, note }, "The vote is live. Now text the family.").then((ok) => { if (ok) void go("manage"); })}>{opts.length < 3 ? `Pick ${3 - opts.length} more` : `Start the vote with ${opts.length}`}</button></Dock></>
+      <Dock bar={false}><button className="btn primary" disabled={busy || opts.length < 3 || !by} onClick={() => void run({ action: "setdate", roundId: r.id, date, options: opts, deadline: by, note }, "The vote is live. Now text the family.").then((ok) => { if (ok) back("manage"); })}>{opts.length < 3 ? `Pick ${3 - opts.length} more` : `Start the vote with ${opts.length}`}</button></Dock></>
   );
 }
 
@@ -228,15 +262,15 @@ function Treat({ r, run, busy }: Page & { r: Round }) {
   return (
     <><Hero up="manage" title="Who’s paying?" sub="If someone’s covering everybody, the family sees a “Paid for!” stamp." />
       <main className="page"><Going id={id} treat={w} /><Payer value={w} set={setW} /></main>
-      <Dock bar={false}><button className="btn primary" disabled={busy || w === was} onClick={() => void run({ action: "treat", roundId: r.id, treat: w }, w ? `Stamped. It’s on ${w}.` : "The stamp is off.").then((ok) => { if (ok) void go("manage"); })}>{w === was ? "Nothing changed yet" : "Save"}</button></Dock></>
+      <Dock bar={false}><button className="btn primary" disabled={busy || w === was} onClick={() => void run({ action: "treat", roundId: r.id, treat: w }, w ? `Stamped. It’s on ${w}.` : "The stamp is off.").then((ok) => { if (ok) back("manage"); })}>{w === was ? "Nothing changed yet" : "Save"}</button></Dock></>
   );
 }
-function Post({ pick, r, s, run, busy }: Page & { pick: string; r: Round }) {
-  const set = r.stage === "dates", option = set ? decided(r) : pick, date = set ? pick : r.date, x = outing(option);
-  const [t, setT] = useState(x.meet), [e, setE] = useState(""), [n, setN] = useState(""), [k, setK] = useState(s.links[0]?.person ?? ""), [w, setW] = useState(r.treat || (set && s.first?.outing === option ? s.first.treat : ""));
+function Post({ date, option, r, s, run, busy }: Page & { date: string; option: string; r: Round }) {
+  const x = outing(option);
+  const [t, setT] = useState(x.meet), [e, setE] = useState(""), [n, setN] = useState(""), [k, setK] = useState(s.links[0]?.person ?? ""), [w, setW] = useState(r.treat || "");
   const list = DINNERS[x.area] ?? [];
   return (
-    <form onSubmit={(v) => { v.preventDefault(); void run({ action: "post", roundId: r.id, option, date, time: t, dinner: e, note: n, booker: k, treat: w }, "Posted. Now text the family.").then((ok) => { if (ok) void go("manage"); }); }}>
+    <form onSubmit={(v) => { v.preventDefault(); void run({ action: "post", roundId: r.id, option, date, time: t, dinner: e, note: n, booker: k, treat: w }, "Posted. Now text the family.").then((ok) => { if (ok) back("manage"); }); }}>
       <Hero up="manage" title="One last look" sub={`${x.name}, ${longDate(date)}`} />
       <main className="page">
         <label className="field">Meet there at<input type="time" required value={t} onChange={(v) => setT(v.currentTarget.value)} /></label>
@@ -250,8 +284,8 @@ function Post({ pick, r, s, run, busy }: Page & { pick: string; r: Round }) {
 
 /** Everything you might need to undo, away from the everyday buttons. */
 function More({ r, run }: Page & { r: Round }) {
-  const m = monthName(r.month), only = !!decided(r), dates = r.stage === "dates", [d, setD] = useState(soon(dates || only ? "" : r.date));
-  const done = (ok: boolean) => { if (ok) void go("manage"); };
+  const m = monthName(r.month), only = !!decided(r) || r.result?.from === "dates", dates = r.stage === "dates", [d, setD] = useState(soon(dates || only ? "" : r.date));
+  const done = (ok: boolean) => { if (ok) back("manage"); }, gone = (ok: boolean) => { if (ok) void go("manage"); };
   const Again = ({ title, text, label, action = "reopen" }: { title: string; text: string; label: string; action?: string }) => <section className="panel"><h2>{title}</h2><p>{text}</p><By label="New deadline" value={d} set={setD} limit={action === "reopen" && !dates && !only && r.stage !== "skipped" ? r.date : ""} /><button className="btn primary" onClick={() => void run({ action, roundId: r.id, deadline: d }, "It’s open.").then(done)}>{label}</button></section>;
   return (
     <><Hero up="manage" title={r.stage === "posted" ? "Change this plan" : `Change ${m}`} />
@@ -261,8 +295,8 @@ function More({ r, run }: Page & { r: Round }) {
           : Again({ title: "Change the deadline", text: r.open ? `It’s open until ${longDate(r.deadline)}.` : "It’s closed. A new deadline opens it again.", label: "Save the deadline" })}
         {r.stage === "vote" && Again({ title: "Change the day", text: "Go back to finding a day. Everyone’s days are kept, but the votes are cleared.", label: "Go back to finding a day", action: "backtodates" })}
         {r.open && <Sure label={dates ? "Stop taking days" : "Close voting early"} ask="Nobody will be able to answer after this. You can open it again." yes="Close it" onYes={() => void run({ action: "close", roundId: r.id }, "It’s closed.").then(done)} />}
-        {dates && <Sure label={`Skip ${m}`} ask={`The family will see that we’re skipping ${m}. You can undo it.`} yes={`Skip ${m}`} onYes={() => void run({ action: "skip", roundId: r.id }, `Skipping ${m}.`).then(done)} />}
-        <Sure label={r.stage === "posted" ? "Delete this outing" : `Delete ${m}`} ask="This removes it and everyone’s answers. It can’t be undone." yes="Delete it for good" bad onYes={() => void run({ action: "delete", roundId: r.id }, "Deleted.").then(done)} />
+        {dates && <Sure label={`Skip ${m}`} ask={`The family will see that we’re skipping ${m}. You can undo it.`} yes={`Skip ${m}`} onYes={() => void run({ action: "skip", roundId: r.id }, `Skipping ${m}.`).then(gone)} />}
+        <Sure label={r.stage === "posted" ? "Delete this outing" : `Delete ${m}`} ask="This removes it and everyone’s answers. It can’t be undone." yes="Delete it for good" bad onYes={() => void run({ action: "delete", roundId: r.id }, "Deleted.").then(gone)} />
       </main></>
   );
 }
@@ -277,24 +311,32 @@ function People({ s }: Page) {
       <main className="page">{HOUSES.map((h, i) => <section key={h}><h2>{h}</h2><ul className="menu">{s.links.filter((x) => homeOf(x.person) === i).map((x) => <li key={x.person} className="person"><button type="button" className="rowbtn" onClick={() => Person1(x.person)}><Face who={x.person} /><span><b>{x.person}</b><small>{seen(x)}</small></span></button>{!x.at && <button type="button" className="btn primary small" aria-label={`Text ${x.person} their link`} onClick={() => void shareText(invite(x))}>Text link</button>}</li>)}</ul></section>)}</main></>
   );
 }
+/** One person's answer for one outing. */
+function TheirAnswer({ who, x, many, run, busy }: { who: string; x: AdminEv; many: boolean; run: Run; busy: boolean }) {
+  const r = x.round, finding = r.stage === "dates", both = together(r), old = (finding ? x.answers : x.votes).find((v) => v.person === who);
+  const [show, setShow] = useState(false), [f, setF] = useState<string[]>(old?.picks ?? []), [d, setD] = useState<string[]>(old?.dates ?? []), top = old ? `${old.picks.map((y, i) => `${PLACE[i]}: ${outing(y).name}`).join(". ")}.` : "";
+  const Rank = ({ days }: { days: boolean }) => <div className="dates">{days && r.dates.length > 8 ? <RankGrid dates={r.dates} list={d} marked={[]} onTap={(o) => setD(reorder(d, o))} /> : (days ? r.dates : r.options).map((o) => <RankRow key={o} id={o} list={days ? d : f} label={days ? longDate(o) : outing(o).name} onTap={() => (days ? setD(reorder(d, o)) : f.length < 3 || f.includes(o) ? setF(reorder(f, o)) : say("err", "Three is the most. Tap one to take it off first."))} />)}</div>;
+  return (
+    <section>{many && <h2>{eventName(r)}</h2>}
+      {old && <p>{finding ? (old.dates.length ? `Can make ${names(old.dates.map(shortDate))}.` : `Can’t make any of the days in ${monthName(r.month)}.`) : ""}{(!finding || both) && old.picks.length > 0 && ` ${top}`}{old.note && ` “${old.note}”`}</p>}
+      {!show ? <button className="btn" onClick={() => setShow(true)}>{old ? `Change ${who}’s answer` : `Answer for ${who}`}</button>
+        : <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action: "enter", roundId: r.id, person: who, picks: f, dates: d, note: old?.note ?? "" }, `${who}’s answer is saved.`).then((ok) => { if (ok) setShow(false); }); }}>
+          <h2>{finding ? `Which days work for ${who}?` : `What are ${who}’s top three?`}</h2>{Rank({ days: finding })}
+          {finding && <p className="hint">Tap them in order, favorite first. Leave them all blank if {who} can’t make it.</p>}
+          {both && <><h2>{`What are ${who}’s top three?`}</h2>{Rank({ days: false })}</>}
+          <button className="btn primary" disabled={busy || ((both ? d.length > 0 : !finding) && !f.length)}>Save {who}’s answer</button>
+          {old && <button type="button" className="btn" onClick={() => void run({ action: "unvote", roundId: r.id, person: who }, `${who}’s answer is removed.`).then((ok) => { if (ok) { setShow(false); setF([]); setD([]); } })}>Remove it</button>}</form>}</section>
+  );
+}
 /** One person: text them, answer for them, change their icon. */
 function Person({ who, s, run, busy }: Page & { who: string }) {
-  const x = s.links.find((y) => y.person === who)!, r = s.round?.open || (s.round && ["dates", "vote"].includes(s.round.stage)) ? s.round : null, finding = r?.stage === "dates";
-  const old = r ? (finding ? s.answers : s.votes).find((v) => v.person === who) : undefined;
-  const [show, setShow] = useState(""), [f, setF] = useState<string[]>(old?.picks ?? []), [d, setD] = useState<string[]>(old?.dates ?? []);
-  const nudge = r && r.open && !old;
+  const x = s.links.find((y) => y.person === who)!, live = s.events.filter((y) => y.round.stage === "dates" || y.round.stage === "vote"), owed = live.filter((y) => y.round.open && !(y.round.stage === "dates" ? y.answers : y.votes).some((v) => v.person === who));
+  const [show, setShow] = useState("");
   return (
     <><Hero up="manage" face={who} title={who} sub={seen(x)} />
       <main className="page">
-        {r && old && <p>{finding ? (old.dates.length ? `Can make ${names(old.dates.map(shortDate))}.` : `Can’t make any of the days in ${monthName(r.month)}.`) : `${old.picks.map((x, i) => `${PLACE[i]}: ${outing(x).name}`).join(". ")}.`}{old.note && ` “${old.note}”`}</p>}
-        {x.at === 0 ? <button className="btn primary" onClick={() => void shareText(invite(x))}>Text {who} the link</button> : nudge && <button className="btn primary" onClick={() => void shareText(`${askText(r)} ${ownLink(x.code)}`)}>Text {who} a reminder</button>}
-        {r && (show !== "answer" ? <button className="btn" onClick={() => setShow("answer")}>{old ? `Change ${who}’s answer` : `Answer for ${who}`}</button>
-          : <form className="panel" onSubmit={(e) => { e.preventDefault(); void run({ action: "enter", roundId: r.id, person: who, picks: f, dates: d, note: old?.note ?? "" }, `${who}’s answer is saved.`).then((ok) => { if (ok) setShow(""); }); }}>
-            <h2>{finding ? `Which days work for ${who}?` : `What are ${who}’s top three?`}</h2>
-            <div className="dates">{finding && r.dates.length > 8 ? <RankGrid dates={r.dates} list={d} marked={[]} onTap={(o) => setD(reorder(d, o))} /> : (finding ? r.dates : r.options).map((o) => <RankRow key={o} id={o} list={finding ? d : f} label={finding ? longDate(o) : outing(o).name} onTap={() => (finding ? setD(reorder(d, o)) : f.length < 3 || f.includes(o) ? setF(reorder(f, o)) : say("err", "Three is the most. Tap one to take it off first."))} />)}</div>
-            {finding && <p className="hint">Tap them in order, favorite first. Leave them all blank if {who} can’t make it.</p>}
-            <button className="btn primary" disabled={busy || (!finding && !f.length)}>Save {who}’s answer</button>
-            {old && <button type="button" className="btn" onClick={() => void run({ action: "unvote", roundId: r.id, person: who }, `${who}’s answer is removed.`).then((ok) => { if (ok) { setShow(""); setF([]); setD([]); } })}>Remove it</button>}</form>)}
+        {x.at === 0 ? <button className="btn primary" onClick={() => void shareText(invite(x))}>Text {who} the link</button> : owed.length > 0 && <button className="btn primary" onClick={() => void shareText(`${owed.length > 1 ? `Fam Time: we need your answers for ${names(owed.map((y) => eventName(y.round)))}. Open the app and tap each one:` : askText(owed[0].round)} ${ownLink(x.code)}`)}>Text {who} a reminder</button>}
+        {live.map((y) => <TheirAnswer key={y.round.id + y.round.stage} who={who} x={y} many={live.length > 1} run={run} busy={busy} />)}
         {show !== "icon" ? <button className="btn" onClick={() => setShow("icon")}>Change {who}’s icon</button> : <section><h2>Pick an icon for {who}</h2><p className="hint">If someone else has it, they trade.</p><IconGrid ids={ICONS.map((y) => y.id)} who={who} onPick={(y) => void run({ action: "setface", person: who, face: y }, `${who}’s icon is changed.`).then((ok) => { if (ok) { setShow(""); scrollTo({ top: 0, behavior: "smooth" }); } })} /></section>}
         <section><h2>{who}’s link</h2><div className="stack">{x.at > 0 && <button type="button" className="btn" onClick={() => void shareText(invite(x))}>Text it again</button>}
           <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(ownLink(x.code)).then(() => say("ok", `${who}’s link is copied.`)).catch(() => say("err", "Couldn’t copy it. Text it instead."))}>Copy it</button>

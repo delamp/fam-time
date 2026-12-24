@@ -10,10 +10,12 @@ var ZONE = 'America/New_York';
 var HOUSES = [];
 var PEOPLE = [];
 var DRIVES = {};
+// Little ones who don't vote. They're free whenever everyone in "with" is. Example: { name: 'Junior', face: 'h9', with: ['Mom', 'Dad'] }
+var KIDS = [];
 var FIRST = null;
 var TABS = {
   Rounds: ['id', 'created', 'month', 'stage', 'closed', 'deadline', 'dates', 'date', 'options', 'note', 'result', 'treat'],
-  Dates: ['round', 'person', 'dates', 'note', 'device', 'updated'],
+  Dates: ['round', 'person', 'dates', 'note', 'device', 'updated', 'favorite'],
   Votes: ['round', 'person', 'favorite', 'canbook', 'note', 'device', 'updated'],
   Free: ['person', 'month', 'days', 'updated']
 };
@@ -134,15 +136,14 @@ function change_(b) {
       return withToken_();
     case 'logout': endSession_(b.t); return { done: true };
     case 'create':
-      var now = rounds_()[0];
-      if (now && now.stage !== 'posted' && now.stage !== 'skipped') throw oops_('Finish or delete the current month first.');
       if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(b.month || '')) throw oops_('Pick the month.');
       var dates = unique_(list_(b.dates).filter(isDate_)).sort();
       if (!dates.length) throw oops_('Add at least one day.');
       deadline_(b.deadline, dates[0]);
-      // One outing here means it's already decided, so there's no vote.
-      var known = options_(b.pick ? [b.pick] : []);
-      append_('Rounds', [Utilities.getUuid(), String(Date.now()), b.month, 'dates', '', b.deadline, JSON.stringify(dates), '', JSON.stringify(known), text_(b.note, 400), '', known.length ? text_(b.treat, 60) : '']);
+      // One outing means it's already decided. Three to six means they rank places while they pick days. None means days first, places later.
+      var known = options_(b.pick ? [b.pick] : b.options);
+      if (known.length === 2 || known.length > 6) throw oops_('Pick 3 to 6 places, or just one.');
+      append_('Rounds', [Utilities.getUuid(), String(Date.now()), b.month, 'dates', '', b.deadline, JSON.stringify(dates), '', JSON.stringify(known), text_(b.note, 400), '', known.length === 1 ? text_(b.treat, 60) : '']);
       break;
     case 'treat':
       // Someone is paying for everybody. Shown on the outing right away. Empty takes it off.
@@ -188,7 +189,7 @@ function change_(b) {
     case 'close': r = round_(b.roundId); if (r.open) setRound_(r, { closed: 'yes' }); break;
     case 'reopen':
       r = round_(b.roundId);
-      var only = r.options.length === 1;
+      var only = daysFirst_(r);
       deadline_(b.deadline, r.stage === 'dates' || r.stage === 'skipped' || only ? '' : r.date);
       setRound_(r, { stage: r.stage === 'posted' ? (only ? 'dates' : 'vote') : r.stage === 'skipped' ? 'dates' : r.stage, closed: '', deadline: b.deadline, result: '' });
       break;
@@ -211,7 +212,7 @@ function change_(b) {
     case 'unvote': r = round_(b.roundId); removeRows_(tabFor_(r), function (x) { return x.round === r.id && x.person === b.person; }); break;
     case 'post':
       r = round_(b.roundId);
-      var one = r.stage === 'dates' && r.options.length === 1;
+      var one = r.stage === 'dates' && r.options.length > 0;
       if (r.stage !== 'vote' && !one) throw oops_('Set the date first.');
       if (one && r.dates.indexOf(b.date) < 0) throw oops_('Pick the date.');
       var day = one ? b.date : r.date;
@@ -220,7 +221,7 @@ function change_(b) {
       if (!/^\d\d:\d\d$/.test(b.time || '')) throw oops_('Set the meeting time.');
       setRound_(r, { stage: 'posted', closed: 'yes', date: day, result: JSON.stringify({
         option: option, date: day, time: b.time, dinner: text_(b.dinner, 90), note: text_(b.note, 400),
-        booker: known_(b.booker) ? b.booker : '', treat: text_(b.treat, 60)
+        booker: known_(b.booker) ? b.booker : '', treat: text_(b.treat, 60), from: r.stage
       }) });
       break;
     case 'newcode':
@@ -240,29 +241,42 @@ function change_(b) {
 }
 
 // ---------- What each page gets ----------
-function familyState_(me) {
-  var all = rounds_(), r = all[0] || null, got = r ? answers_(r) : [], mine = got.filter(function (v) { return v.person === me; })[0];
+/** Everything still ahead, soonest first. Finished outings move to "where we've been". */
+function ahead_(all) {
+  var now = today_(), when = function (r) { return r.result ? r.result.date : r.date || r.dates[0] || r.month; };
+  return all.filter(function (r) { return r.stage === 'posted' ? !!r.result && r.result.date >= now : r.stage === 'skipped' ? r.month >= now.slice(0, 7) : true; })
+    .sort(function (a, b) { return when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : a.createdAt - b.createdAt; });
+}
+function been_(all) { return all.filter(function (x) { return x.stage === 'posted' && x.result && x.result.date < today_(); }).map(function (x) { return x.result; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }); }
+/** One outing as one person sees it. Everyone's rankings show only once they've answered, so nobody gets swayed. */
+function event_(r, me, got) {
+  var mine = got.filter(function (v) { return v.person === me; })[0];
+  return { round: r, voted: got.map(function (v) { return v.person; }), mine: mine ? show_(mine) : null,
+    standing: mine || !r.open ? got.map(function (v) { return { person: v.person, picks: picks_(v.favorite), dates: v.dates || [] }; }) : [] };
+}
+function allFaces_() { var f = faces_(); KIDS.forEach(function (k) { f[k.name] = k.face; }); return f; }
+function familyState_(me, extra) {
+  var all = rounds_(), tabs = { Dates: rows_('Dates'), Votes: rows_('Votes') };
   return {
-    houses: HOUSES, people: PEOPLE, drives: DRIVES, faces: faces_(), style: style_(), me: me,
-    round: r,
-    voted: got.map(function (v) { return v.person; }),
-    mine: mine ? show_(mine) : null,
-    // Everyone's rankings, but only once you've answered, so nobody gets swayed.
-    standing: r && (mine || !r.open) ? got.map(function (v) { return { person: v.person, picks: picks_(v.favorite), dates: v.dates || [] }; }) : [],
-    past: all.slice(1).filter(function (x) { return x.stage === 'posted' && x.result; }).map(function (x) { return x.result; }),
+    houses: HOUSES, people: PEOPLE, drives: DRIVES, faces: allFaces_(), kids: KIDS, style: style_(), me: me,
+    events: ahead_(all).map(function (r) {
+      var mine = extra && extra[r.id] && extra[r.id].stage === r.stage ? [extra[r.id]] : [];
+      return event_(r, me, answers_(r, '', tabs[tabFor_(r)]).concat(mine));
+    }),
+    past: been_(all),
     free: free_()
   };
 }
 /** A pretend family member for trying the app. What they do is kept here, never in the Sheet, so nobody else sees or counts it. */
 function test_(t, b) {
-  var me = 'Tester', r, all = rounds_();
+  var me = 'Tester', r;
   if (b.action === 'dates' || b.action === 'vote') {
     r = round_(b.roundId);
     if (r.stage !== b.action || !r.open) throw oops_(b.action === 'dates' ? 'We’re done picking dates.' : 'Voting has closed.', 'closed');
     b.person = PEOPLE[0][0];
     var v = clean_(r, b);
     v.person = me; v.round = r.id; v.stage = r.stage; v.updated = Date.now();
-    t.answer = v;
+    t.answers = t.answers || {}; t.answers[r.id] = v;
   } else if (b.action === 'free') {
     if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(b.month || '')) throw oops_('Pick a month that hasn’t passed.');
     t.free[b.month] = unique_(list_(b.days).filter(function (x) { return Math.floor(x) === x && x >= 1 && x <= 31; }));
@@ -271,16 +285,12 @@ function test_(t, b) {
     t.face = b.face;
   } else if (b.action !== 'state') throw oops_('Something went wrong. Try again.');
   if (b.action !== 'state') props_().setProperty('tester', JSON.stringify(t));
-  var s = familyState_(me), a = t.answer;
-  r = all[0] || null;
+  var kept = {};
+  Object.keys(t.answers || {}).forEach(function (id) { var a = t.answers[id]; kept[id] = { person: me, stage: a.stage, favorite: a.favorite, dates: a.dates ? JSON.parse(a.dates) : [], note: a.note, updated: a.updated }; });
+  var s = familyState_(me, kept);
   s.people = PEOPLE.map(function (l, i) { return i ? l : l.concat([me]); });
   s.faces[me] = t.face || 'a2';
   Object.keys(t.free).forEach(function (m) { if (m >= today_().slice(0, 7)) s.free.push({ person: me, month: m, days: t.free[m] }); });
-  if (r && a && a.round === r.id && a.stage === r.stage) {
-    var mine = { person: me, favorite: a.favorite, dates: a.dates ? JSON.parse(a.dates) : [], note: a.note, updated: a.updated };
-    s.mine = show_(mine); s.voted.push(me);
-    s.standing = answers_(r).concat([mine]).map(function (v) { return { person: v.person, picks: picks_(v.favorite), dates: v.dates || [] }; });
-  }
   return s;
 }
 function picks_(s) { return !s ? [] : s.charAt(0) === '[' ? JSON.parse(s) : [s]; }
@@ -291,14 +301,12 @@ function free_() {
   return rows_('Free').filter(function (o) { return o.month >= now; }).map(function (o) { return { person: o.person, month: o.month, days: JSON.parse(o.days) }; });
 }
 function adminState_() {
-  var all = rounds_(), r = all[0] || null, codes = codes_(), props = props_().getProperties();
+  var all = rounds_(), codes = codes_(), props = props_().getProperties(), d = rows_('Dates'), v = rows_('Votes');
   return {
-    houses: HOUSES, people: PEOPLE, drives: DRIVES, faces: faces_(), style: style_(),
-    first: all.length < 2 ? FIRST : null,
-    round: r,
-    answers: r ? answers_(r, 'Dates').map(show_) : [],
-    votes: r ? answers_(r, 'Votes').map(show_) : [],
-    past: all.slice(1).filter(function (x) { return x.result; }).map(function (x) { return x.result; }),
+    houses: HOUSES, people: PEOPLE, drives: DRIVES, faces: allFaces_(), kids: KIDS, style: style_(),
+    first: all.length ? null : FIRST,
+    events: ahead_(all).map(function (r) { return { round: r, answers: answers_(r, 'Dates', d).map(show_), votes: answers_(r, 'Votes', v).map(show_) }; }),
+    past: been_(all),
     free: free_(),
     tester: (JSON.parse(props.tester || 'null') || {}).code || '',
     links: Object.keys(codes).map(function (p) { var s = JSON.parse(props['seen-' + p] || '{}'); return { person: p, code: codes[p], at: s.at || 0, app: s.app === true }; })
@@ -351,9 +359,11 @@ function setRound_(r, change) {
   var t = tab_('Rounds');
   Object.keys(change).forEach(function (k) { put_(t, r.row, TABS.Rounds.indexOf(k) + 1, [change[k]]); });
 }
-function tabFor_(r) { return r.stage === 'dates' || r.stage === 'skipped' ? 'Dates' : 'Votes'; }
-function answers_(r, name) {
-  return rows_(name || tabFor_(r)).filter(function (o) { return o.round === r.id; }).map(function (o) { if (o.dates) o.dates = JSON.parse(o.dates); return o; });
+/** True when the days and the place were settled in one go, so there was no separate vote. */
+function daysFirst_(r) { return r.options.length === 1 || (!!r.result && r.result.from === 'dates'); }
+function tabFor_(r) { return r.stage === 'dates' || r.stage === 'skipped' || (r.stage === 'posted' && daysFirst_(r)) ? 'Dates' : 'Votes'; }
+function answers_(r, name, rows) {
+  return (rows || rows_(name || tabFor_(r))).filter(function (o) { return o.round === r.id; }).map(function (o) { if (o.dates) o.dates = JSON.parse(o.dates); return o; });
 }
 function save_(r, v, device) {
   var name = tabFor_(r), old = answers_(r).filter(function (x) { return x.person === v.person; })[0];
@@ -377,7 +387,14 @@ function clean_(r, b) {
   if (!known_(b.person)) throw oops_('Pick your name.');
   var v = { person: b.person, note: text_(b.note, 280) };
   if (r.stage === 'dates') { // The order is the ranking: favorite day first.
-    v.dates = JSON.stringify(unique_(list_(b.dates)).filter(function (x) { return r.dates.indexOf(x) >= 0; })); return v; }
+    var can = unique_(list_(b.dates)).filter(function (x) { return r.dates.indexOf(x) >= 0; });
+    v.dates = JSON.stringify(can); v.favorite = '';
+    if (r.options.length > 1) {
+      var top = unique_(list_(b.picks)).filter(function (x) { return r.options.indexOf(x) >= 0; }).slice(0, 3);
+      if (can.length && !top.length) throw oops_('Pick your favorite places too.');
+      v.favorite = top.length ? JSON.stringify(top) : '';
+    }
+    return v; }
   // Up to three outings, first choice first.
   var picks = unique_(list_(b.picks)).filter(function (x) { return r.options.indexOf(x) >= 0; }).slice(0, 3);
   if (!picks.length) throw oops_('Pick a favorite.');

@@ -19,7 +19,7 @@ export const bare = (id: string) => id.replace(/[bcw]$/, "");
 export const PINS = { b: "base", c: "christmas", w: "winter" } as const;
 export const pinOf = (person: string) => (/[bcw]$/.exec(FACES[person] ?? "")?.[0] ?? "") as "" | keyof typeof PINS;
 export const faceOf = (person: string) => (FACES[person] ? bare(FACES[person]) : "") || `a${everyone().indexOf(person) + 1}`;
-export const wearer = (id: string) => everyone().find((p) => faceOf(p) === id) ?? "";
+export const wearer = (id: string) => [...everyone(), ...kids()].find((p) => faceOf(p) === id) ?? "";
 export const style = () => STYLE;
 /** Christmas hats in December, winter hats in January and February, and no hats after that. */
 export const seasonLook = (month = new Date().getMonth()) => (month === 11 ? "christmas" as const : month < 2 ? "winter" as const : "base" as const);
@@ -131,14 +131,35 @@ export type Answer = { person: string; picks: string[]; dates: string[]; note: s
 /** The days one person marked free in one month. */
 export type Free = { person: string; month: string; days: number[] };
 export type PersonLink = { person: string; code: string; at: number; app: boolean };
-export type Result = { option: string; date: string; time: string; dinner: string; note: string; booker: string; treat: string };
+export type Result = { option: string; date: string; time: string; dinner: string; note: string; booker: string; treat: string; from?: string };
 /** Each month goes from "dates" to "vote" to "posted", or gets skipped. */
 export type Round = {
   id: string; month: string; stage: "dates" | "vote" | "posted" | "skipped"; open: boolean; note: string;
   deadline: string; dates: string[]; date: string; options: string[]; result: Result | null; createdAt: number; treat?: string;
 };
-export type FamilyState = { me: string; round: Round | null; voted: string[]; mine: Answer | null; standing?: Stand[]; past: Result[]; free: Free[] };
-export type AdminState = { round: Round | null; answers: Answer[]; votes: Answer[]; past: Result[]; free: Free[]; links: PersonLink[]; first?: { outing: string; note: string; treat: string } | null };
+/** One outing, as one person sees it. */
+export type Ev = { round: Round; voted: string[]; mine: Answer | null; standing: Stand[] };
+export type FamilyState = { me: string; events: Ev[]; past: Result[]; free: Free[] };
+export type AdminEv = { round: Round; answers: Answer[]; votes: Answer[] };
+export type AdminState = { events: AdminEv[]; past: Result[]; free: Free[]; links: PersonLink[]; first?: { outing: string; note: string; treat: string } | null };
+/** They pick days and rank places in one go. */
+export const together = (r: Round) => r.stage === "dates" && r.options.length > 1;
+/** What to call an outing before we know what it is. */
+export const eventName = (r: Round) => (r.result ? outing(r.result.option).name : r.options.length === 1 ? outing(r.options[0]).name : `${monthName(r.month)} outing`);
+/** The little ones don't vote. They're free on any day all of their people are. */
+export type Kid = { name: string; face: string; with: string[] };
+let KIDS: Kid[] = [];
+export const setKids = (k: Kid[]) => { KIDS = k; };
+export const kids = () => KIDS.map((k) => k.name);
+export function withKids(free: Free[]): Free[] {
+  const out = free.filter((f) => !kids().includes(f.person));
+  for (const k of KIDS) for (const month of new Set(out.map((f) => f.month))) {
+    const days = k.with.map((p) => out.filter((f) => f.person === p && f.month === month).flatMap((f) => f.days));
+    const all = k.with.length ? days[0].filter((d) => days.every((l) => l.includes(d))) : [];
+    if (all.length) out.push({ person: k.name, month, days: all });
+  }
+  return out;
+}
 /** One outing on the list means it's already decided, so there's nothing to vote on. */
 export const decided = (r: Round) => (r.options.length === 1 ? r.options[0] : "");
 
@@ -149,7 +170,7 @@ export const today = () => iso(thisMonth(), new Date().getDate());
 /** Who's free each day of a month, best days first; weekends win a tie. */
 export function bestDays(free: Free[], month: string) {
   const by: Record<number, string[]> = {};
-  for (const f of free) if (f.month === month) for (const d of f.days) (by[d] ??= []).push(f.person);
+  for (const f of withKids(free)) if (f.month === month) for (const d of f.days) (by[d] ??= []).push(f.person);
   const weekend = (d: number) => { const w = D(iso(month, d)).getDay(); return w === 6 ? 2 : w === 0 ? 1 : 0; };
   return Object.entries(by).map(([d, people]) => ({ day: Number(d), date: iso(month, Number(d)), people }))
     .filter((x) => x.date >= today()).sort((a, b) => b.people.length - a.people.length || weekend(b.day) - weekend(a.day) || a.day - b.day);

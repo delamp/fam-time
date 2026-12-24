@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { PINS, everyone, faceOf, lookNow, pinOf } from "./data";
+import { PINS, everyone, faceOf, kids, lookNow, pinOf } from "./data";
 import { HEADS, type Look } from "./Heads";
 
 // Eight animal faces, in the same order as the people list. Names stay out of this public file.
@@ -32,7 +32,7 @@ export function Icon({ id, big, look }: { id: string; big?: boolean; look?: Look
   const x = ICONS.find((y) => y.id === id);
   return x ? <svg className={big ? "face big" : "face"} viewBox={`0 0 ${x.box} ${x.box}`} aria-hidden="true">{x.draw(look ?? lookNow())}</svg> : null;
 }
-export const Face = ({ who, big }: { who: string; big?: boolean }) => (everyone().includes(who) ? <Icon id={faceOf(who)} big={big} look={pinOf(who) ? PINS[pinOf(who) as "b"] : undefined} /> : null);
+export const Face = ({ who, big }: { who: string; big?: boolean }) => (everyone().includes(who) || kids().includes(who) ? <Icon id={faceOf(who)} big={big} look={pinOf(who) ? PINS[pinOf(who) as "b"] : undefined} /> : null);
 export const Faces = ({ l }: { l: string[] }) => (l.length ? <span className="faces">{l.map((p) => <Face key={p} who={p} />)}</span> : null);
 const PIN_NAMES = [["", "Match the season"], ["b", "Everyday"], ["c", "Christmas"], ["w", "Winter"]] as const;
 /** Choose a look, then an icon. "Match the season" changes hats by itself. */

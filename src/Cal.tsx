@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { bestDays, everyone, iso, longDate, monthName, nextMonths, today, weekday, type FamilyState } from "./data";
+import { bestDays, everyone, iso, longDate, monthName, nextMonths, today, weekday, type FamilyState, kids, withKids } from "./data";
 import { Face, Faces } from "./Face";
 import { leaving } from "./nav";
 import { api, names, store, useAct } from "./shared";
@@ -8,7 +8,7 @@ import { Dock, Hero, MonthBar, MonthGrid } from "./Ui";
 type Marked = { person: string; month: string; days: number[] };
 /** The whole family's days at once: tiny faces on every day someone is free. Tap a day for names. */
 function Everyone({ month, free, open, onOpen }: { month: string; free: Marked[]; open: number; onOpen: (d: number) => void }) {
-  const last = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate(), all = everyone(), on = (d: number) => all.filter((p) => free.some((f) => f.person === p && f.month === month && f.days.includes(d)));
+  const last = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate(), all = [...everyone(), ...kids()], whole = withKids(free), on = (d: number) => all.filter((p) => whole.some((f) => f.person === p && f.month === month && f.days.includes(d)));
   const box = useRef<HTMLDivElement>(null);
   // Bring the names into view, since the calendar is tall.
   useEffect(() => { if (open) box.current?.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }, [open]);
@@ -57,7 +57,7 @@ export function Calendar({ state, code, onState }: { state: FamilyState; code: s
           {whole ? <Everyone month={month} free={[...others, { person: me, month, days: mine }]} open={open} onOpen={setOpen} /> : <><MonthGrid month={month} on={mine} tap={tap} free={state.free} me={me} />
           <div className="chips"><button type="button" aria-pressed={every(6).on} onClick={every(6).flip}>Every Saturday</button><button type="button" aria-pressed={every(0).on} onClick={every(0).flip}>Every Sunday</button>{mine.length > 0 && <button type="button" onClick={() => put([])}>Clear</button>}</div></>}</section>
         {!whole && !draft && (sent ? <p className="ok"><i className="tick" aria-hidden="true">✓</i>Your {m} is saved.</p> : <button type="button" className="inline" onClick={() => void save([])}>I’m not free at all in {m}</button>)}
-        {top.length > 0 && <section><h2>Best days so far</h2><ul className="tally">{top.map((x, i) => <li key={x.date} className={i === 0 ? "top" : ""}><span><b>{longDate(x.date)}</b><Faces l={x.people} />{x.people.length === everyone().length ? "Works for everybody" : names(x.people)}</span><strong>{x.people.length}</strong></li>)}</ul></section>}
+        {top.length > 0 && <section><h2>Best days so far</h2><ul className="tally">{top.map((x, i) => <li key={x.date} className={i === 0 ? "top" : ""}><span><b>{longDate(x.date)}</b><Faces l={x.people} />{everyone().every((p) => x.people.includes(p)) ? "Works for everybody" : names(x.people)}</span><strong>{x.people.length}</strong></li>)}</ul></section>}
         {filled.length > 0 && not.length > 0 && <p className="hint">Haven’t filled in {m} yet: {names(not)}.</p>}
       </main>
       {draft && <Dock><button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? <><i className="spin" />Saving…</> : `Save my ${m}`}</button></Dock>}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { clock, longDate, lookNow, outing, setFaces, setHouses, type Result, type Style } from "./data";
+import { clock, longDate, lookNow, outing, setFaces, setHouses, type Result, type Style, setKids, type Kid } from "./data";
 
 // The Google script's web address. It is set in page.html, in the "fam-api" line.
 export const API = document.querySelector<HTMLMetaElement>("meta[name=fam-api]")?.content ?? "";
@@ -15,11 +15,12 @@ export const changeCount = () => changes;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, "0")).join("");
 
-type Reply<T> = { ok: boolean; data: T & { token?: string; houses?: string[]; people?: string[][]; drives?: Record<string, number[]>; faces?: Record<string, string>; style?: Style }; error?: string; code?: string };
+type Reply<T> = { ok: boolean; data: T & { token?: string; houses?: string[]; people?: string[][]; drives?: Record<string, number[]>; faces?: Record<string, string>; style?: Style; kids?: Kid[] }; error?: string; code?: string };
 /** Takes in the names, icons and theme that came with an answer. */
 export function learn(d: object) {
   const x = d as Reply<object>["data"];
   if (x.houses) setHouses(x.houses, x.people ?? [], x.drives ?? {});
+  if (x.houses) setKids(x.kids ?? []);
   if (x.faces) { setFaces(x.faces, x.style); dress(); }
 }
 const TOPS = { base: "#2546e8", christmas: "#0f4a3a", winter: "#20407a" };
