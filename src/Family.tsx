@@ -8,7 +8,7 @@ import { Install, Nudge, Welcome, notAdded, wearIcon } from "./Install";
 import { Art } from "./Art";
 import { go, type Tab } from "./nav";
 import { ApiError, Loading, api, calendarUrl, changeCount, hush, learn, names, say, standalone, store, useAct } from "./shared";
-import { Dock, Going, Hero, Note, Places, RankGrid, RankRow, Roster, Score, Stamp, TabBar, reorder, EventRow } from "./Ui";
+import { Mark, Dock, Going, Hero, Note, Places, RankGrid, RankRow, Roster, Score, Stamp, TabBar, reorder, EventRow } from "./Ui";
 
 type Draft = { picks: string[]; dates: string[]; out: boolean; note: string };
 const empty: Draft = { picks: [], dates: [], out: false, note: "" };
@@ -155,7 +155,7 @@ function Ballot({ ev, state, code, onState, many }: EvProps) {
     });
   }
   const waiting = everyone().filter((h) => !ev.voted.includes(h)), next = state.events.find((x) => x.round.id !== r.id && todo(x));
-  const Standing = ({ days, title }: { days: boolean; title: string }) => { const list = ranked(days ? r.dates : r.options, ev.standing, days); return <section><h2>{title}</h2><ul className="tally standing">{list.filter((x, i) => list.length <= 8 || (i < 8 && x.people.length > 0)).map((x) => <li key={x.id} className={x.top ? "top" : ""}><span><b>{days ? longDate(x.id) : outing(x.id).name}</b><Places x={x} days={days} /></span><Score x={x} days={days} /></li>)}</ul></section>; };
+  const Standing = ({ days, title }: { days: boolean; title: string }) => { const list = ranked(days ? r.dates : r.options, ev.standing, days); return <section><h2>{title}</h2><ul className="tally standing">{list.filter((x, i) => list.length <= 8 || (i < 8 && x.people.length > 0)).map((x) => <li key={x.id} className={x.top ? "top" : ""}><span><b>{days ? longDate(x.id) : outing(x.id).name}</b>{days && <Mark date={x.id} />}<Places x={x} days={days} /></span><Score x={x} days={days} /></li>)}</ul></section>; };
   const myDays = d.dates.length ? `You can make ${dayWords(d.dates, names)}.` : `You can’t make ${m}.`, myPicks = d.picks.length ? `Your top ${d.picks.length === 1 ? "pick" : d.picks.length}: ${names(d.picks.map((x) => outing(x).name))}.` : "";
   if (!editing) return (
     <><Hero up={up} title={`You’re all set, ${me}`} sub={both ? `${myDays} ${myPicks}` : finding ? myDays : myPicks}><Roster done={ev.voted} /></Hero>

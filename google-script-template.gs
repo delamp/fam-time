@@ -12,6 +12,8 @@ var PEOPLE = [];
 var DRIVES = {};
 // Little ones who don't vote. They're free whenever everyone in "with" is. Example: { name: 'Junior', face: 'h9', with: ['Mom', 'Dad'] }
 var KIDS = [];
+// Birthdays and anniversaries, the same every year. Example: { day: '05-21', kind: 'birthday', who: ['Dad'] }
+var SPECIAL = [];
 var FIRST = null;
 var TABS = {
   Rounds: ['id', 'created', 'month', 'stage', 'closed', 'deadline', 'dates', 'date', 'options', 'note', 'result', 'treat'],
@@ -258,7 +260,7 @@ function allFaces_() { var f = faces_(); KIDS.forEach(function (k) { f[k.name] =
 function familyState_(me, extra) {
   var all = rounds_(), tabs = { Dates: rows_('Dates'), Votes: rows_('Votes') };
   return {
-    houses: HOUSES, people: PEOPLE, drives: DRIVES, faces: allFaces_(), kids: KIDS, style: style_(), me: me,
+    houses: HOUSES, people: PEOPLE, drives: DRIVES, faces: allFaces_(), kids: KIDS, special: SPECIAL, style: style_(), me: me,
     events: ahead_(all).map(function (r) {
       var mine = extra && extra[r.id] && extra[r.id].stage === r.stage ? [extra[r.id]] : [];
       return event_(r, me, answers_(r, '', tabs[tabFor_(r)]).concat(mine));
@@ -303,7 +305,7 @@ function free_() {
 function adminState_() {
   var all = rounds_(), codes = codes_(), props = props_().getProperties(), d = rows_('Dates'), v = rows_('Votes');
   return {
-    houses: HOUSES, people: PEOPLE, drives: DRIVES, faces: allFaces_(), kids: KIDS, style: style_(),
+    houses: HOUSES, people: PEOPLE, drives: DRIVES, faces: allFaces_(), kids: KIDS, special: SPECIAL, style: style_(),
     first: all.length ? null : FIRST,
     events: ahead_(all).map(function (r) { return { round: r, answers: answers_(r, 'Dates', d).map(show_), votes: answers_(r, 'Votes', v).map(show_) }; }),
     past: been_(all),

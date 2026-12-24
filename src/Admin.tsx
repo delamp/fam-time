@@ -6,7 +6,7 @@ import { Face, ICONS, Icon, IconGrid } from "./Face";
 import { Art } from "./Art";
 import { back, go } from "./nav";
 import { ApiError, HOME, Loading, Sure, api, changeCount, names, ownLink, resultText, say, shareText, store, useAct, useSaved } from "./shared";
-import { By, Dock, Going, Hero, MonthBar, MonthGrid, Note, Places, RankGrid, RankRow, Roster, Row, Score, TabBar, reorder, soon, EventRow } from "./Ui";
+import { Mark, Specials, By, Dock, Going, Hero, MonthBar, MonthGrid, Note, Places, RankGrid, RankRow, Roster, Row, Score, TabBar, reorder, soon, EventRow } from "./Ui";
 
 type Run = (body: Record<string, unknown>, done?: string) => Promise<boolean>;
 /** Inside one outing, answers and votes are that outing's own. */
@@ -154,7 +154,7 @@ function Live({ r, s, busy }: Page & { r: Round }) {
     <section><h2>{days ? "Tap the day we’re going with" : "Tap the outing we’re going with"}</h2>
       <div className="choices" role="radiogroup">{order.filter((x, i) => (days ? all : every) || order.length <= 8 || i < 6 || x.id === pick).map((x) => { const o = x.id, no = days ? list.filter((v) => !v.dates.includes(o)).map((v) => v.person) : []; return (
         <button key={o} type="button" role="radio" aria-checked={pick === o} className={x.top ? "top" : ""} onClick={() => setPick(pick === o ? "" : o)}>
-          {!days && <Art id={o} />}<span><b>{days ? longDate(o) : outing(o).name}</b><Places x={x} days={days} />{no.length > 0 && x.people.length > 0 && <small>Can’t: {names(no)}</small>}</span><Score x={x} days={days} /></button>); })}</div>
+          {!days && <Art id={o} />}<span><b>{days ? longDate(o) : outing(o).name}</b>{days && <Mark date={o} />}<Places x={x} days={days} />{no.length > 0 && x.people.length > 0 && <small>Can’t: {names(no)}</small>}</span><Score x={x} days={days} /></button>); })}</div>
       {!(days ? all : every) && order.length > 8 && <button type="button" className="btn" onClick={() => (days ? setAll : setEvery)(true)}>Show all {order.length} {days ? "days" : "places"}</button>}
       {list.length > 0 && <p className="hint">{days ? "The day the most people can make is on top. Rankings break a tie." : "First choice is 3 points, second is 2, third is 1."}</p>}
       {!days && cant.length > 0 && <p className="hint">{names(cant)} can’t make {shortDate(r.date)}.</p>}</section>); };
@@ -184,7 +184,7 @@ function Days({ r, s, run, busy }: Page & { r: Round }) {
   const [on, setOn] = useState(r.dates), gone = r.dates.filter((x) => !on.includes(x)), added = on.filter((x) => !r.dates.includes(x)), hit = s.answers.filter((v) => v.dates.some((x) => gone.includes(x))).map((v) => v.person);
   return (
     <><Hero up="manage" title={`Which days in ${monthName(r.month)}?`} sub="Tap to add a day or take one away. Answers you already have are kept." />
-      <main className="page"><section className="calbox"><MonthGrid month={r.month} on={on.filter((x) => x.startsWith(r.month)).map((x) => Number(x.slice(8)))} tap={(d) => { const x = iso(r.month, d); setOn(on.includes(x) ? on.filter((y) => y !== x) : [...on, x]); }} free={s.free} /><Quick month={r.month} on={on} set={setOn} /></section>
+      <main className="page"><section className="calbox"><MonthGrid month={r.month} on={on.filter((x) => x.startsWith(r.month)).map((x) => Number(x.slice(8)))} tap={(d) => { const x = iso(r.month, d); setOn(on.includes(x) ? on.filter((y) => y !== x) : [...on, x]); }} free={s.free} /><Quick month={r.month} on={on} set={setOn} /><Specials month={r.month} /></section>
         {hit.length > 0 && <p className="hint">{names(hit)} picked a day you’re taking away. That day comes off their answer.</p>}
         {added.length > 0 && s.answers.length > 0 && <p className="hint">{names(s.answers.map((v) => v.person))} already answered. Text them to look at the new days.</p>}</main>
       <Dock bar={false}><button className="btn primary" disabled={busy || !on.length || (!gone.length && !added.length)} onClick={() => void run({ action: "setdates", roundId: r.id, dates: [...on].sort() }, "The days are updated.").then((ok) => { if (ok) back("manage"); })}>{!on.length ? "Tap at least one day" : gone.length || added.length ? `Save ${on.length} ${on.length === 1 ? "day" : "days"}` : "Nothing changed yet"}</button></Dock></>
@@ -204,7 +204,7 @@ function Start({ step, s, run, busy }: Page & { step: string }) {
   const tap = (d: number) => { const x = iso(all[at], d); if (days.includes(x)) setDays(days.filter((y) => y !== x)); else setDays([...days, x]); };
   if (step === "2") return (
     <><Hero up="manage" title="Which days could work?" sub="Tap as many as you like. The family will tell you which ones they can make." />
-      <main className="page"><section className="calbox"><MonthBar month={all[at]} first={at === 0} last={at === all.length - 1} onMove={(n) => setMonth(all[at + n])} /><MonthGrid month={all[at]} on={dates.map((x) => Number(x.slice(8)))} tap={tap} free={free} /><Quick month={all[at]} on={dates} set={(l) => setDays([...days.filter((x) => !x.startsWith(all[at])), ...l])} /></section>
+      <main className="page"><section className="calbox"><MonthBar month={all[at]} first={at === 0} last={at === all.length - 1} onMove={(n) => setMonth(all[at + n])} /><MonthGrid month={all[at]} on={dates.map((x) => Number(x.slice(8)))} tap={tap} free={free} /><Quick month={all[at]} on={dates} set={(l) => setDays([...days.filter((x) => !x.startsWith(all[at])), ...l])} /><Specials month={all[at]} /></section>
         <p className="hint">{best.length ? `The small number is how many people are free. Best so far: ${names(best.map((x) => `${shortDate(x.date)} (${x.people.length})`))}.` : <>Nobody has marked {m} on the family calendar yet. <button type="button" className="inline" onClick={() => void shareText(`Fam Time: can everybody mark the days you’re free in ${m}? Open the app and tap Calendar. ${HOME}`)}>Text the group to ask</button></>}</p></main>
       <Dock bar={false}><button className="btn primary" disabled={!dates.length} onClick={() => void go("manage", "plan:3")}>{dates.length ? `Next, with ${dates.length} ${dates.length === 1 ? "day" : "days"}` : "Tap at least one day"}</button></Dock></>
   );
