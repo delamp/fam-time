@@ -133,3 +133,6 @@ body.covered { overflow: hidden; } .more { position: fixed; inset: 0; z-index: 6
 .also { border: 2px solid var(--b); border-radius: 14px; background: #fff; padding: 10px 16px; } .also .mark { font-size: 1.125rem; }
 .live { position: relative; aspect-ratio: 393 / 520; overflow: hidden; } .live > div { position: absolute; top: 0; left: 0; width: 393px; padding: 14px 18px; transform-origin: 0 0; } .slides .live p { font-size: 1.0625rem; min-height: 0; margin: 0 0 14px; }
 .live[inert] { opacity: 1; }
+/* ---- Faces big enough to tell apart */
+.faces { gap: 6px; margin: 8px 0; } .faces .face { width: 44px; height: 44px; } .who ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; } .who li { gap: 10px; min-width: 0; } .who li .face { width: 58px; height: 58px; }
+.whole { gap: 3px; margin: 0 -9px; } .whole .day { min-height: 60px; padding: 5px 0 4px; } .tiny { grid-template-columns: 1fr; gap: 2px; } .tiny .face { max-width: 36px; } .tiny i { font-size: 1rem; line-height: 1.1; }

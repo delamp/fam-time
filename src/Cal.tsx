@@ -18,7 +18,7 @@ function Everyone({ month, free, open, onOpen }: { month: string; free: Marked[]
       {["S", "M", "T", "W", "T", "F", "S"].map((x, i) => <span key={i} className="dow" aria-hidden="true">{x}</span>)}
       {Array.from({ length: last }, (_, i) => i + 1).map((d) => { const x = iso(month, d), l = on(d), gone = x < today(); return (
         <button key={d} type="button" className={"day" + (l.length === all.length ? " full" : "") + (specialOn(x).length ? " special" : "")} disabled={gone} aria-pressed={open === d} aria-label={`${longDate(x)}. ${specialSay(x)}${l.length ? `${names(l)} free` : "Nobody has marked it"}`} onClick={() => onOpen(open === d ? 0 : d)}
-          style={{ gridColumnStart: d === 1 ? weekday(x) + 1 : undefined, background: gone || !l.length ? undefined : `color-mix(in srgb, var(--m) ${Math.round(14 + (70 * l.length) / all.length)}%, #fff)` }}><Badge date={x} /><b>{d}</b><span className="tiny" aria-hidden="true">{!gone && l.slice(0, l.length > 4 ? 3 : 4).map((p) => <Face key={p} who={p} />)}{!gone && l.length > 4 && <i>+{l.length - 3}</i>}</span></button>); })}
+          style={{ gridColumnStart: d === 1 ? weekday(x) + 1 : undefined, background: gone || !l.length ? undefined : `color-mix(in srgb, var(--m) ${Math.round(14 + (70 * l.length) / all.length)}%, #fff)` }}><Badge date={x} /><b>{d}</b><span className="tiny" aria-hidden="true">{!gone && l.slice(0, 2).map((p) => <Face key={p} who={p} />)}{!gone && l.length > 2 && <i>+{l.length - 2}</i>}</span></button>); })}
     </div>
     <div className="who" role="status" ref={box}>{open ? <><h2>{longDate(iso(month, open))}</h2><Mark date={iso(month, open)} />{here.length ? <ul>{here.map((p) => <li key={p}><Face who={p} />{p}</li>)}</ul> : <p>Nobody has marked this day yet.</p>}{here.length > 0 && <p className="hint">{away.length ? `Not marked: ${names(away)}.` : "Works for everybody!"}</p>}</> : null}</div></>
   );
@@ -50,7 +50,7 @@ export function Calendar({ state, code, onState }: { state: FamilyState; code: s
   const top = bestDays([...others, { person: me, month, days: mine }], month).filter((x) => x.people.length > 1).slice(0, 3);
   return (
     <>
-      {whole ? <Hero title="Who’s free when?" sub="Each face is someone who’s free that day. Tap a day to see names." /> : <Hero title="When are you free?" sub="Tap the days you’re free. The small number is how many of us can make it." />}
+      {whole ? <Hero title="Who’s free when?" sub="Each face is someone who’s free that day. Tap a day to see everyone." /> : <Hero title="When are you free?" sub="Tap the days you’re free. The small number is how many of us can make it." />}
       <main className="page" inert={busy} aria-busy={busy}>
         <button type="button" className="btn swap" onClick={() => { setWhole(!whole); setOpen(0); }}>{whole ? "Mark my own days" : "See everyone’s availability"}</button>
         <section className="calbox"><MonthBar month={month} first={at === 0} last={at === all.length - 1} onMove={(n) => void move(n)} />
