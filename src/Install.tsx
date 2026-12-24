@@ -10,6 +10,24 @@ window.addEventListener("appinstalled", () => { store.set("fam-welcome", "done")
 
 const ua = navigator.userAgent;
 const ios = /iphone|ipad|ipod/i.test(ua), android = /android/i.test(ua), samsung = /samsungbrowser/i.test(ua);
+/** Makes the home screen icon this person's face. An empty id means we don't know who it is, so it gets the plain one. */
+export function wearIcon(id: string, code = "") {
+  if (!ios) {
+    const href = id ? `faces/${id}.webmanifest` : "manifest.webmanifest", old = document.querySelector<HTMLLinkElement>("link[rel=manifest]");
+    if (old?.getAttribute("href") === href || (old && !id)) return;
+    old?.remove();
+    document.head.append(Object.assign(document.createElement("link"), { rel: "manifest", href }));
+    return;
+  }
+  if (!id || standalone()) return;
+  store.set("fam-face", id);
+  const at = new URLSearchParams(location.search).get("i");
+  if (at === id) return;
+  document.querySelector<HTMLLinkElement>("link[rel=apple-touch-icon]")!.href = `faces/${id}-192.png`;
+  const to = `?k=${code}&i=${id}#${code}`;
+  // Safari picks the icon up while the page loads, so the first time, load once more with it in place.
+  if (!at && store.get("fam-face") === id) location.replace(to); else history.replaceState(history.state, "", to);
+}
 /** Safari 26 tucks Share behind a three-dot button. */
 const newSafari = Number(/version\/(\d+)/i.exec(ua)?.[1] ?? 0) >= 26;
 const otherBrowser = /crios|fxios|edgios/i.test(ua), insideApp = ios && !otherBrowser && !/version\/\d+.*safari/i.test(ua);

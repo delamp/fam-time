@@ -10,6 +10,8 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#F6F4EF">
 <meta name="apple-mobile-web-app-title" content="Fam Time">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta property="og:title" content="Cook Fam Time">
 <meta property="og:description" content="Tap to open. Pick a day, vote on something fun, then show up.">
 <meta property="og:image" content="https://delamp.github.io/fam-time/share.png">
@@ -18,8 +20,21 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <script>
-// On an iPhone the home screen app can't see what Safari saved, so let it keep the exact family link instead.
-if (/iphone|ipad|ipod/i.test(navigator.userAgent)) document.querySelector('link[rel=manifest]').href = 'manifest-ios.webmanifest';
+// The home screen icon is the person's own face.
+// An iPhone's home screen app can't see what Safari saved, and it drops everything after the # in the address.
+// So there the personal code and face go before the #, and with no manifest the icon keeps this exact address.
+(function () {
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /macintosh/i.test(navigator.userAgent));
+  var m = document.querySelector('link[rel=manifest]'), k = location.hash.slice(1), own = /^[a-z]+-[a-z0-9]{8}$/i.test(k), was = '', face = '';
+  try { was = localStorage.getItem('fam-code') || ''; face = localStorage.getItem('fam-face') || ''; } catch (e) {}
+  // Elsewhere the manifest comes back with the right face as soon as we know whose link this is.
+  if (ios || own || was) m.remove();
+  if (!ios) return;
+  var i = new URLSearchParams(location.search).get('i') || (was === k ? face : '');
+  if (!/^[ah][1-9]\d?$/.test(i)) i = '';
+  if (own) try { history.replaceState(history.state, '', '?k=' + k + (i ? '&i=' + i : '') + '#' + k); } catch (e) {}
+  if (i) document.querySelector('link[rel=apple-touch-icon]').href = 'faces/' + i + '-192.png';
+})();
 </script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&family=Instrument+Sans:wght@400;600;700&display=swap" media="print" onload="this.media='all'">

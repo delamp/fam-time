@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Calendar } from "./Cal";
 import { HOUSES, PLACE, dayWords, ranked, clock, decided, drives, everyone, faceOf, homeOf, longDate, lookNow, monthName, outing, shortDate, style, today, wearer, type FamilyState, type Result, type Round } from "./data";
 import { ICONS, IconGrid } from "./Face";
-import { Install, Welcome, canInstall } from "./Install";
+import { Install, Welcome, canInstall, wearIcon } from "./Install";
 import { Art } from "./Art";
 import { go, type Tab } from "./nav";
 import { ApiError, Loading, api, calendarUrl, changeCount, hush, learn, names, say, standalone, store, useAct } from "./shared";
@@ -14,8 +14,12 @@ type Put = (s: FamilyState) => void;
 /** The last thing this phone saw, so the app opens right away instead of on a spinner. */
 const kept = (code: string): FamilyState | null => { try { const x = JSON.parse(store.get("fam-last") || "null") as { code: string; s: FamilyState } | null; if (!x || x.code !== code) return null; learn(x.s); return x.s; } catch { return null; } };
 
+/** Two backups for an iPhone's home screen icon: the code in the address, and a cookie that comes along when the icon is made. */
+const spare = () => new URLSearchParams(location.search).get("k") || (/(?:^|; )fam-code=([a-z0-9-]+)/i.exec(document.cookie)?.[1] ?? "");
+const keep = (c: string) => { if (/iphone|ipad|ipod|macintosh/i.test(navigator.userAgent)) document.cookie = `fam-code=${c}; path=${location.pathname}; max-age=31536000; samesite=strict; secure`; };
+
 export function FamilyPage({ code: linkCode, tab }: { code: string; tab: Tab }) {
-  const first = (linkCode || store.get("fam-code")).trim().toLowerCase();
+  const first = (linkCode || store.get("fam-code") || spare()).trim().toLowerCase();
   const [code, setCode] = useState(first), [state, setS] = useState<FamilyState | null>(() => kept(first));
   const [typed, setTyped] = useState(""), [error, setError] = useState(""), [needCode, setNeedCode] = useState(!first);
   const [welcome, setWelcome] = useState(() => canInstall() && !store.get("fam-welcome"));
@@ -26,10 +30,11 @@ export function FamilyPage({ code: linkCode, tab }: { code: string; tab: Tab }) 
     try {
       const s = await api<FamilyState>({ action: "state", code: c, app: standalone() });
       if (changeCount() !== before) return;
-      store.set("fam-code", c); setCode(c); setState(s, c); setError(""); setNeedCode(false);
+      store.set("fam-code", c); keep(c); setCode(c); setState(s, c); setError(""); setNeedCode(false);
     } catch (e) {
       const x = e as ApiError;
       setError(x.message);
+      if (!kept(c)) wearIcon("");
       if (x.code === "bad_code") { setNeedCode(true); store.set("fam-last", ""); }
       else if (kept(c)) say("err", "Can’t reach Fam Time right now. This is what it looked like last time.");
     }
@@ -41,6 +46,9 @@ export function FamilyPage({ code: linkCode, tab }: { code: string; tab: Tab }) 
     document.addEventListener("visibilitychange", again); addEventListener("online", again);
     return () => { document.removeEventListener("visibilitychange", again); removeEventListener("online", again); };
   }, [code, load]);
+
+  const face = state ? faceOf(state.me) : "";
+  useEffect(() => { if (face && code) wearIcon(face, code); }, [face, code]);
 
   if (needCode) return (
     <><Hero title="Cook Fam Time" sub="Everyone has their own link. Open the one that was texted to you." />
