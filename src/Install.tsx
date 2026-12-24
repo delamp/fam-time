@@ -33,9 +33,8 @@ export function InstallSteps() {
   if (insideApp) return <ol className="how"><Step icon={I.dots}>Open this page in <b>Safari</b> first. Look for the menu or compass button on this screen.</Step></ol>;
   if (ios) return (
     <ol className="how">
-      {newSafari && !otherBrowser && <Step icon={I.dots}>Tap the <b>three dots</b> next to the web address. <small>Already see the Share button? Skip this one.</small></Step>}
-      <Step icon={I.share}>Tap <b>Share</b>{otherBrowser ? " in the address bar" : newSafari ? "" : " at the bottom of the screen"}.</Step>
-      <Step icon={I.plus}>Scroll down and tap <b>Add to Home Screen</b>.</Step>
+      <Step icon={I.share}>Tap <b>Share</b>{otherBrowser ? " in the address bar" : " at the bottom of the screen"}. {newSafari && !otherBrowser && <small>Don’t see it? Tap the three dots next to the web address, then Share.</small>}</Step>
+      <Step icon={I.plus}>Scroll down and tap <b>Add to Home Screen</b>. {newSafari && <small>Not on the list? Tap View More.</small>}</Step>
       <Step icon={I.ok}>Tap <b>Add</b> in the top corner. That’s it!</Step>
     </ol>
   );
