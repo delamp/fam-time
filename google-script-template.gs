@@ -12,7 +12,7 @@ var PEOPLE = [];
 var DRIVES = {};
 // Little ones who don't vote. They're free whenever everyone in "with" is. Example: { name: 'Junior', face: 'h9', with: ['Mom', 'Dad'] }
 var KIDS = [];
-// Birthdays and anniversaries, the same every year. Example: { day: '05-21', kind: 'birthday', who: ['Dad'] }
+// Birthdays and anniversaries, the same every year. Example: { day: '07-04', kind: 'birthday', who: ['Dad'] }
 var SPECIAL = [];
 var FIRST = null;
 var TABS = {

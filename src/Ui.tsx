@@ -2,9 +2,9 @@ import type { ComponentChildren } from "preact";
 import { useState } from "react";
 import { PLACE, everyone, iso, longDate, lookNow, monthName, outing, shortDate, today, weekday, type Free, type Ranked, kids, withKids, together, eventName, type Round, specialIn, specialName, specialOn, type Special } from "./data";
 import { hasMore, openMore } from "./More";
-import { names } from "./shared";
+import { cheer, names } from "./shared";
 import { Art } from "./Art";
-import { Face, Faces, Icon } from "./Face";
+import { Face, Faces, Glyph, Icon } from "./Face";
 import { back, go, type Tab } from "./nav";
 
 const BULBS = ["#ffb71b", "#f2482b", "#a9d3f5", "#ffb9cf"];
@@ -48,12 +48,13 @@ export function Going({ id, treat, me = "" }: { id: string; treat?: string; me?:
 /** The big button that stays in reach of your thumb. */
 export const Dock = ({ children, bar = true }: { children: ComponentChildren; bar?: boolean }) => <div className={"dock" + (bar ? "" : " low")}><div>{children}</div></div>;
 
-const Glyph = ({ kind }: { kind: Special["kind"] }) => <svg viewBox="0 0 24 24" aria-hidden="true">{kind === "birthday" ? <><path d="M12 2.500c1.800 2 2.300 3 2.300 4a2.300 2.300 0 0 1-4.600 0c0-1 .5-2 2.300-4Z" fill="var(--m)" /><path d="M11 9h2v3h5a2.500 2.500 0 0 1 2.500 2.500V16c-1.400 0-1.400 1.200-2.800 1.200S16.300 16 14.900 16s-1.500 1.200-2.900 1.200S10.500 16 9.100 16s-1.400 1.200-2.800 1.200S4.900 16 3.500 16v-1.500A2.500 2.500 0 0 1 6 12h5V9ZM3.500 18.500c1.400 0 1.400 1 2.800 1s1.400-1 2.800-1 1.500 1 2.900 1 1.500-1 2.900-1 1.400 1 2.800 1 1.400-1 2.800-1V22h-17v-3.500Z" fill="#fff" /></> : <path d="M12 20.500C5 15.500 3 12.300 3 9a4.700 4.700 0 0 1 9-2 4.700 4.700 0 0 1 9 2c0 3.300-2 6.500-9 11.500Z" fill="#fff" />}</svg>;
 /** The cake or heart on a day in the calendar. */
 export const Badge = ({ date }: { date: string }) => { const l = specialOn(date); return <>{[...new Set(l.map((x) => x.kind))].map((k) => <span key={k} className={"badge " + k} aria-hidden="true"><Glyph kind={k} /></span>)}</>; };
 export const specialSay = (date: string) => specialOn(date).map((x) => `${specialName(x)}. `).join("");
 /** The same thing in words, for a day in a list. */
 export const Mark = ({ date }: { date: string }) => <>{specialOn(date).map((x) => <small key={specialName(x)} className="mark"><span className="badge" aria-hidden="true"><Glyph kind={x.kind} /></span>{specialName(x)}</small>)}</>;
+/** On the page for a day that's been picked. */
+export const Also = ({ date }: { date: string }) => (specialOn(date).length ? <div className="also"><Mark date={date} /></div> : null);
 /** What the cakes and hearts in this month stand for. */
 export const Specials = ({ month }: { month: string }) => { const l = specialIn(month); return l.length ? <ul className="specials" aria-label={`Special days in ${monthName(month)}`}>{l.map((x) => { const d = `${month.slice(0, 5)}${x.day}`; return <li key={specialName(x)}><span className="badge" aria-hidden="true"><Glyph kind={x.kind} /></span><span><b>{specialName(x)}</b>{d === today() ? "Today!" : longDate(d)}</span><Faces l={x.who} /></li>; })}</ul> : null; };
 
@@ -67,7 +68,7 @@ export function MonthGrid({ month, on, tap, free, me }: { month: string; on: num
       {Array.from({ length: last }, (_, i) => i + 1).map((d) => {
         const date = iso(month, d), picked = on.includes(d), gone = date < today();
         const n = whole.filter((f) => f.days.includes(d)).length;
-        return <button type="button" key={date} className={"day" + (specialOn(date).length ? " special" : "")} disabled={gone} aria-pressed={picked} aria-label={`${longDate(date)}. ${specialSay(date)}${me && picked ? "You’re free. " : ""}${n} of ${all} free`} onClick={() => tap(d)}
+        return <button type="button" key={date} className={"day" + (specialOn(date).length ? " special" : "")} disabled={gone} aria-pressed={picked} aria-label={`${longDate(date)}. ${specialSay(date)}${me && picked ? "You’re free. " : ""}${n} of ${all} free`} onClick={() => { tap(d); if (!picked) cheer([date]); }}
           style={{ gridColumnStart: d === 1 ? weekday(date) + 1 : undefined, background: gone || !n ? undefined : `color-mix(in srgb, var(--m) ${Math.round(18 + (82 * n) / all)}%, #fff)` }}><Badge date={date} /><b>{d}</b><small>{n && !gone ? n : ""}</small></button>;
       })}
     </div>
@@ -101,16 +102,17 @@ export function Places({ x, days }: { x: Ranked; days: boolean }) {
 export const Score = ({ x, days }: { x: Ranked; days: boolean }) => <strong aria-label={days ? `${x.people.length} can come` : `${x.points} points`}>{days ? x.people.length : x.points}<small>{days ? "can come" : x.points === 1 ? "point" : "points"}</small></strong>;
 /** Tap in order: the first tap is your favorite. Tap again to take one off, and the rest move up. */
 export const reorder = (l: string[], id: string) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]);
+const isDay = (id: string) => /^\d{4}-\d\d-\d\d$/.test(id);
 export const RankRow = ({ id, list, label, note, onTap }: { id: string; list: string[]; label: string; note?: string; onTap: () => void }) => {
   const at = list.indexOf(id);
-  return <button type="button" className="rank" aria-pressed={at >= 0} aria-label={`${label}${at >= 0 ? `, ${PLACE[at] ?? "also works"}` : ""}`} onClick={onTap}><span><b>{label}</b>{/^\d{4}-/.test(id) && <Mark date={id} />}{note && <small>{note}</small>}</span><i aria-hidden="true">{at < 0 ? "" : PLACE[at] ?? "✓"}</i></button>;
+  return <button type="button" className="rank" aria-pressed={at >= 0} aria-label={`${label}${at >= 0 ? `, ${PLACE[at] ?? "also works"}` : ""}`} onClick={() => { onTap(); if (at < 0 && isDay(id)) cheer([id]); }}><span><b>{label}</b>{isDay(id) && <Mark date={id} />}{note && <small>{note}</small>}</span><i aria-hidden="true">{at < 0 ? "" : PLACE[at] ?? "✓"}</i></button>;
 };
 
 /** When we're asking about a lot of days, a calendar beats a long list. Tap in order, same as the list. */
 export function RankGrid({ dates, list, marked, onTap }: { dates: string[]; list: string[]; marked: string[]; onTap: (x: string) => void }) {
   return <>{[...new Set(dates.map((x) => x.slice(0, 7)))].map((m) => { const last = new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0).getDate(); return (
     <section key={m} className="calbox"><h2>{monthName(m)}</h2><div className="grid">{["S", "M", "T", "W", "T", "F", "S"].map((x, i) => <span key={i} className="dow" aria-hidden="true">{x}</span>)}
-      {Array.from({ length: last }, (_, i) => { const x = iso(m, i + 1), at = list.indexOf(x), ask = dates.includes(x); return <button key={x} type="button" className={"day rday" + (at >= 0 && at < 3 ? " placed" : "") + (specialOn(x).length ? " special" : "")} style={i === 0 ? { gridColumnStart: weekday(x) + 1 } : undefined} disabled={!ask} aria-pressed={at >= 0} aria-label={`${longDate(x)}${specialOn(x).map((y) => `, ${specialName(y)}`).join("")}${at >= 0 ? `, ${PLACE[at] ?? "also works"}` : ""}`} onClick={() => onTap(x)}><Badge date={x} /><b>{i + 1}</b><small>{at < 0 ? (marked.includes(x) ? "free" : "") : PLACE[at] ?? "✓"}</small></button>; })}</div><Specials month={m} /></section>); })}</>;
+      {Array.from({ length: last }, (_, i) => { const x = iso(m, i + 1), at = list.indexOf(x), ask = dates.includes(x); return <button key={x} type="button" className={"day rday" + (at >= 0 && at < 3 ? " placed" : "") + (specialOn(x).length ? " special" : "")} style={i === 0 ? { gridColumnStart: weekday(x) + 1 } : undefined} disabled={!ask} aria-pressed={at >= 0} aria-label={`${longDate(x)}${specialOn(x).map((y) => `, ${specialName(y)}`).join("")}${at >= 0 ? `, ${PLACE[at] ?? "also works"}` : ""}`} onClick={() => { onTap(x); if (at < 0) cheer([x]); }}><Badge date={x} /><b>{i + 1}</b><small>{at < 0 ? (marked.includes(x) ? "free" : "") : PLACE[at] ?? "✓"}</small></button>; })}</div><Specials month={m} /></section>); })}</>;
 }
 
 /** One outing in a list. The bright tag means it's waiting on you. */

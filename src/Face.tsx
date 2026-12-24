@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PINS, everyone, faceOf, kids, lookNow, pinOf } from "./data";
+import type { Special } from "./data";
 import { HEADS, type Look } from "./Heads";
 
 // Eight animal faces, in the same order as the people list. Names stay out of this public file.
@@ -44,3 +45,5 @@ export function IconGrid({ ids, who, off, onPick }: { ids: string[]; who: string
       <div className="icons">{ICONS.filter((x) => ids.includes(x.id)).map((x) => { const why = off?.(x.id) ?? ""; return <button key={x.id} type="button" aria-pressed={faceOf(who) === x.id && pinOf(who) === pin} disabled={!!why} aria-label={x.name + (why ? `, ${why}` : "")} onClick={() => onPick(x.id + pin)}><Icon id={x.id} look={look} /><small>{why || x.name}</small></button>; })}</div></>
   );
 }
+/** A cake for birthdays, a heart for anniversaries. */
+export const Glyph = ({ kind }: { kind: Special["kind"] }) => <svg viewBox="0 0 24 24" aria-hidden="true">{kind === "birthday" ? <><path d="M12 2.500c1.800 2 2.300 3 2.300 4a2.300 2.300 0 0 1-4.600 0c0-1 .5-2 2.300-4Z" fill="var(--m)" /><path d="M11 9h2v3h5a2.500 2.500 0 0 1 2.500 2.500V16c-1.400 0-1.400 1.200-2.800 1.200S16.300 16 14.900 16s-1.500 1.200-2.900 1.200S10.500 16 9.100 16s-1.400 1.200-2.800 1.200S4.900 16 3.500 16v-1.500A2.500 2.500 0 0 1 6 12h5V9ZM3.500 18.500c1.400 0 1.400 1 2.800 1s1.400-1 2.800-1 1.500 1 2.900 1 1.500-1 2.900-1 1.400 1 2.800 1 1.400-1 2.800-1V22h-17v-3.500Z" fill="#fff" /></> : <path d="M12 20.500C5 15.500 3 12.300 3 9a4.700 4.700 0 0 1 9-2 4.700 4.700 0 0 1 9 2c0 3.300-2 6.500-9 11.500Z" fill="#fff" />}</svg>;

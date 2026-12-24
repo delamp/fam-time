@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { bestDays, everyone, iso, longDate, monthName, nextMonths, today, weekday, type FamilyState, kids, withKids, specialOn } from "./data";
 import { Face, Faces } from "./Face";
 import { leaving } from "./nav";
-import { api, names, store, useAct } from "./shared";
+import { api, cheer, names, store, useAct } from "./shared";
 import { Badge, Dock, Hero, Mark, MonthBar, MonthGrid, Specials, specialSay } from "./Ui";
 
 type Marked = { person: string; month: string; days: number[] };
@@ -45,7 +45,7 @@ export function Calendar({ state, code, onState }: { state: FamilyState; code: s
 
   const last = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate(), days = Array.from({ length: last }, (_, i) => i + 1);
   const others = state.free.filter((f) => f.month === month && f.person !== me);
-  const every = (w: number) => { const l = days.filter((d) => weekday(iso(month, d)) === w && iso(month, d) >= today()), on = l.length > 0 && l.every((d) => mine.includes(d)); return { on, flip: () => put(on ? mine.filter((d) => !l.includes(d)) : [...new Set([...mine, ...l])].sort((a, b) => a - b)) }; };
+  const every = (w: number) => { const l = days.filter((d) => weekday(iso(month, d)) === w && iso(month, d) >= today()), on = l.length > 0 && l.every((d) => mine.includes(d)); return { on, flip: () => { if (!on) cheer(l.filter((d) => !mine.includes(d)).map((d) => iso(month, d))); put(on ? mine.filter((d) => !l.includes(d)) : [...new Set([...mine, ...l])].sort((a, b) => a - b)); } }; };
   const filled = everyone().filter((p) => (p === me ? !!sent : others.some((f) => f.person === p))), not = everyone().filter((p) => !filled.includes(p));
   const top = bestDays([...others, { person: me, month, days: mine }], month).filter((x) => x.people.length > 1).slice(0, 3);
   return (

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { clock, longDate, lookNow, outing, setFaces, setHouses, type Result, type Style, setKids, setSpecial, type Kid, type Special } from "./data";
+import { clock, longDate, lookNow, outing, setFaces, setHouses, type Result, type Style, setKids, setSpecial, type Kid, type Special, specialName, specialNews, specialOn } from "./data";
+import { Glyph } from "./Face";
 
 // The Google script's web address. It is set in page.html, in the "fam-api" line.
 export const API = document.querySelector<HTMLMetaElement>("meta[name=fam-api]")?.content ?? "";
@@ -58,18 +59,23 @@ export async function api<T>(body: Record<string, unknown>): Promise<T> {
 }
 
 // ---- What the app is doing right now, always in view at the top of the screen
-type Note = { kind: "work" | "ok" | "err"; text: string } | null;
+type Note = { kind: "work" | "ok" | "err" | Special["kind"]; text: string } | null;
 let show: (n: Note) => void = () => {};
 let hide = 0;
 export function say(kind: "work" | "ok" | "err", text: string) {
   clearTimeout(hide); show({ kind, text });
   if (kind === "ok") hide = window.setTimeout(() => show(null), 3500);
 }
+/** Someone just picked these days. If one is a birthday or an anniversary, tell them. */
+export function cheer(dates: string[]) {
+  const d = dates.find((x) => specialOn(x).length); if (!d) return;
+  clearTimeout(hide); show({ kind: specialOn(d)[0].kind, text: specialNews(dates) }); hide = window.setTimeout(() => show(null), 5000);
+}
 export const hush = () => { clearTimeout(hide); show(null); };
 export function Status() {
   const [n, setN] = useState<Note>(null);
   useEffect(() => { show = setN; return () => { show = () => {}; }; }, []);
-  return <div className="status" role="status" aria-live="polite">{n && <p className={n.kind}>{n.kind === "work" ? <i className="spin" /> : <i aria-hidden="true">{n.kind === "ok" ? "✓" : "!"}</i>}<span>{n.text}</span>{n.kind === "err" && <button type="button" onClick={hush} aria-label="Dismiss">✕</button>}</p>}</div>;
+  return <div className="status" role="status" aria-live="polite">{n && <p className={n.kind}>{n.kind === "work" ? <i className="spin" /> : n.kind === "birthday" || n.kind === "anniversary" ? <span className="badge" aria-hidden="true"><Glyph kind={n.kind} /></span> : <i aria-hidden="true">{n.kind === "ok" ? "✓" : "!"}</i>}<span>{n.text}</span>{n.kind === "err" && <button type="button" onClick={hush} aria-label="Dismiss">✕</button>}</p>}</div>;
 }
 /** Runs one thing at a time. Extra taps while it's working are ignored, and the person always sees what's happening. */
 export function useAct() {
@@ -120,7 +126,7 @@ export function calendarUrl(r: Result) {
   const day = r.date.replace(/-/g, ""), h = Number(r.time.slice(0, 2)), end = String(Math.min(h + 3, 23)).padStart(2, "0") + r.time.slice(3);
   return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: `Fam Time: ${x.name}`, dates: `${day}T${r.time.replace(":", "")}00/${day}T${end}00`, ctz: "America/New_York", location: where, details: r.dinner ? `Food after: ${r.dinner}` : "" })}`;
 }
-export const resultText = (r: Result) => `Fam Time is set! ${outing(r.option).name}, ${longDate(r.date)} at ${clock(r.time)}.${r.dinner ? ` Food after at ${r.dinner}.` : ""}${r.booker ? ` ${r.booker} is handling the plans.` : " Each house books its own spot."}${r.treat ? ` It’s on ${r.treat}.` : ""}`;
+export const resultText = (r: Result) => `Fam Time is set! ${outing(r.option).name}, ${longDate(r.date)} at ${clock(r.time)}.${specialOn(r.date).length ? ` It’s ${specialOn(r.date).map(specialName).join(" and ")}, too!` : ""}${r.dinner ? ` Food after at ${r.dinner}.` : ""}${r.booker ? ` ${r.booker} is handling the plans.` : " Each house books its own spot."}${r.treat ? ` It’s on ${r.treat}.` : ""}`;
 
 export const HOME = `${location.origin}${location.pathname}`;
 export const ownLink = (code: string) => `${HOME}#${code}`;

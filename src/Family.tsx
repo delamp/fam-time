@@ -8,7 +8,7 @@ import { Install, Nudge, Welcome, notAdded, wearIcon } from "./Install";
 import { Art } from "./Art";
 import { go, type Tab } from "./nav";
 import { ApiError, Loading, api, calendarUrl, changeCount, hush, learn, names, say, standalone, store, useAct } from "./shared";
-import { Mark, Dock, Going, Hero, Note, Places, RankGrid, RankRow, Roster, Score, Stamp, TabBar, reorder, EventRow } from "./Ui";
+import { Also, Mark, Dock, Going, Hero, Note, Places, RankGrid, RankRow, Roster, Score, Stamp, TabBar, reorder, EventRow } from "./Ui";
 
 type Draft = { picks: string[]; dates: string[]; out: boolean; note: string };
 const empty: Draft = { picks: [], dates: [], out: false, note: "" };
@@ -170,7 +170,7 @@ function Ballot({ ev, state, code, onState, many }: EvProps) {
     <form inert={busy} aria-busy={busy} onSubmit={(e) => { e.preventDefault(); void send(); }}>
       <Hero up={up} title={both ? `When and where, ${me}?` : finding ? `Which days work, ${me}?` : `What should we do, ${me}?`} sub={both ? `Two quick things for ${m}. Answer by ${longDate(r.deadline)}.` : finding ? `Answer by ${longDate(r.deadline)}.` : `We’re on for ${longDate(r.date)}. Vote by ${shortDate(r.deadline)}.`}><Roster done={ev.voted} /></Hero>
       <main className="page">
-        {set && <Going id={set} treat={r.treat} me={me} />}{r.note && <p className="note">{r.note}</p>}
+        {!finding && <Also date={r.date} />}{set && <Going id={set} treat={r.treat} me={me} />}{r.note && <p className="note">{r.note}</p>}
         {finding && <fieldset>{both ? <legend>1. Which days work?</legend> : <legend className="sr">Days that work</legend>}<p>{r.dates.length === 1 ? "Tap it if you can make it." : r.dates.length === 2 ? "Tap your favorite day first. Tap the other one too if it works." : "Tap your favorite day first, then your second and third. Then tap any others that work."}</p>
           <div className="dates">{r.dates.length > 8 ? <RankGrid dates={r.dates} list={d.dates} marked={marked} onTap={(x) => change({ out: false, dates: reorder(d.dates, x) })} /> : r.dates.map((x) => <RankRow key={x} id={x} list={d.dates} label={longDate(x)} note={marked.includes(x) ? "You marked this day free" : ""} onTap={() => change({ out: false, dates: reorder(d.dates, x) })} />)}
             <label className="pick quietly"><input type="checkbox" checked={d.out} onChange={(e) => change({ out: e.currentTarget.checked, dates: [] })} /><span>None of these</span></label></div></fieldset>}
@@ -193,7 +193,7 @@ export function Plan({ r, me, up, children }: { r: Result; me: string; up?: Tab;
   return (
     <><Hero up={up} title={x.name} sub={<>{longDate(r.date)}, {clock(r.time)}<br />{n === 0 ? "That’s today!" : n === 1 ? "That’s tomorrow!" : `${n} days to go`}</>} />
       <main className="page plan"><div className="art"><Art id={r.option} className="plan-art" />{r.treat && <Stamp />}</div>
-        {children}
+        <Also date={r.date} />{children}
         {at >= 0 && d.length > 0 && <section className="leaveby"><p>Leave {HOUSES[at]} by</p><strong>{clock(r.time, d[at])}</strong>
           <details><summary>When the other houses leave</summary><dl>{HOUSES.map((h, i) => i !== at && <div key={h}><dt>{h}</dt><dd>{clock(r.time, d[i])}</dd></div>)}</dl></details></section>}
         <dl className="facts-list">

@@ -5,8 +5,8 @@ import { Plan } from "./Family";
 import { Face, ICONS, Icon, IconGrid } from "./Face";
 import { Art } from "./Art";
 import { back, go } from "./nav";
-import { ApiError, HOME, Loading, Sure, api, changeCount, names, ownLink, resultText, say, shareText, store, useAct, useSaved } from "./shared";
-import { Mark, Specials, By, Dock, Going, Hero, MonthBar, MonthGrid, Note, Places, RankGrid, RankRow, Roster, Row, Score, TabBar, reorder, soon, EventRow } from "./Ui";
+import { ApiError, cheer, HOME, Loading, Sure, api, changeCount, names, ownLink, resultText, say, shareText, store, useAct, useSaved } from "./shared";
+import { Also, Mark, Specials, By, Dock, Going, Hero, MonthBar, MonthGrid, Note, Places, RankGrid, RankRow, Roster, Row, Score, TabBar, reorder, soon, EventRow } from "./Ui";
 
 type Run = (body: Record<string, unknown>, done?: string) => Promise<boolean>;
 /** Inside one outing, answers and votes are that outing's own. */
@@ -137,7 +137,7 @@ const EventMenu = ({ r }: { r: Round }) => (
 function Settled({ r }: Page & { r: Round }) {
   return r.result ? (
     <><Hero up="manage" title={`${outing(r.result.option).name} is set`} sub={`${longDate(r.result.date)}, ${clock(r.result.time)}`} />
-      <main className="page"><Going id={r.result.option} treat={r.result.treat} /><section className="panel"><h2>Let everyone know</h2><p>The plan is in the app. A text makes sure nobody misses it.</p>
+      <main className="page"><Also date={r.result.date} /><Going id={r.result.option} treat={r.result.treat} /><section className="panel"><h2>Let everyone know</h2><p>The plan is in the app. A text makes sure nobody misses it.</p>
         <button className="btn primary" onClick={() => void shareText(`${resultText(r.result!)} Details: ${HOME}`)}>Text the plan</button></section><EventMenu r={r} /></main></>
   ) : (
     <><Hero up="manage" title={`We’re skipping ${monthName(r.month)}`} sub="The family can see that." /><main className="page"><button className="btn primary" onClick={() => inside(r, "more")}>Never mind, find a day for {monthName(r.month)}</button></main></>
@@ -153,7 +153,7 @@ function Live({ r, s, busy }: Page & { r: Round }) {
   const Choices = ({ days }: { days: boolean }) => { const pick = days ? day : place, setPick = days ? setDay : setPlace, order = ranked(days ? r.dates : r.options, list, days); return (
     <section><h2>{days ? "Tap the day we’re going with" : "Tap the outing we’re going with"}</h2>
       <div className="choices" role="radiogroup">{order.filter((x, i) => (days ? all : every) || order.length <= 8 || i < 6 || x.id === pick).map((x) => { const o = x.id, no = days ? list.filter((v) => !v.dates.includes(o)).map((v) => v.person) : []; return (
-        <button key={o} type="button" role="radio" aria-checked={pick === o} className={x.top ? "top" : ""} onClick={() => setPick(pick === o ? "" : o)}>
+        <button key={o} type="button" role="radio" aria-checked={pick === o} className={x.top ? "top" : ""} onClick={() => { setPick(pick === o ? "" : o); if (days && pick !== o) cheer([o]); }}>
           {!days && <Art id={o} />}<span><b>{days ? longDate(o) : outing(o).name}</b>{days && <Mark date={o} />}<Places x={x} days={days} />{no.length > 0 && x.people.length > 0 && <small>Can’t: {names(no)}</small>}</span><Score x={x} days={days} /></button>); })}</div>
       {!(days ? all : every) && order.length > 8 && <button type="button" className="btn" onClick={() => (days ? setAll : setEvery)(true)}>Show all {order.length} {days ? "days" : "places"}</button>}
       {list.length > 0 && <p className="hint">{days ? "The day the most people can make is on top. Rankings break a tie." : "First choice is 3 points, second is 2, third is 1."}</p>}
@@ -176,7 +176,7 @@ function Live({ r, s, busy }: Page & { r: Round }) {
 /** Add a whole set of days in one tap. */
 function Quick({ month, on, set }: { month: string; on: string[]; set: (l: string[]) => void }) {
   const all = Array.from({ length: new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate() }, (_, i) => iso(month, i + 1)).filter((x) => x >= today());
-  const chip = (label: string, l: string[]) => { const full = l.length > 0 && l.every((x) => on.includes(x)); return <button type="button" aria-pressed={full} onClick={() => set(full ? on.filter((x) => !l.includes(x)) : [...new Set([...on, ...l])])}>{label}</button>; };
+  const chip = (label: string, l: string[]) => { const full = l.length > 0 && l.every((x) => on.includes(x)); return <button type="button" aria-pressed={full} onClick={() => { if (!full) cheer(l.filter((x) => !on.includes(x))); set(full ? on.filter((x) => !l.includes(x)) : [...new Set([...on, ...l])]); }}>{label}</button>; };
   return <div className="chips">{chip("Every Saturday", all.filter((x) => weekday(x) === 6))}{chip("Every Sunday", all.filter((x) => weekday(x) === 0))}{chip("Every day", all)}{on.length > 0 && <button type="button" onClick={() => set([])}>Clear</button>}</div>;
 }
 /** Add or take away days without starting the month over. */
@@ -274,7 +274,7 @@ function Post({ date, option, r, s, run, busy }: Page & { date: string; option: 
   return (
     <form onSubmit={(v) => { v.preventDefault(); void run({ action: "post", roundId: r.id, option, date, time: t, dinner: e, note: n, booker: k, treat: w }, "Posted. Now text the family.").then((ok) => { if (ok) back("manage"); }); }}>
       <Hero up="manage" title="One last look" sub={`${x.name}, ${longDate(date)}`} />
-      <main className="page">
+      <main className="page"><Also date={date} />
         <label className="field">Meet there at<input type="time" required value={t} onChange={(v) => setT(v.currentTarget.value)} /></label>
         <label className="field">Who’s handling it?<select value={k} onChange={(v) => setK(v.currentTarget.value)}><option value="">Each house books its own</option>{everyone().map((p) => <option key={p} value={p}>{p}</option>)}</select></label>
         <Payer value={w} set={setW} />

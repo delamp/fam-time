@@ -160,13 +160,18 @@ export function withKids(free: Free[]): Free[] {
   }
   return out;
 }
-/** Birthdays and anniversaries, the same day every year. `day` is month-day, like 05-21. */
+/** Birthdays and anniversaries, the same day every year. `day` is month-day, like 07-04. */
 export type Special = { day: string; kind: "birthday" | "anniversary"; who: string[] };
 let SPECIAL: Special[] = [];
 export const setSpecial = (l: Special[]) => { SPECIAL = l; };
 export const specialOn = (date: string) => SPECIAL.filter((x) => x.day === date.slice(5));
 export const specialIn = (month: string) => SPECIAL.filter((x) => x.day.slice(0, 2) === month.slice(5) && `${month.slice(0, 5)}${x.day}` >= today()).sort((a, b) => (a.day < b.day ? -1 : 1));
 export const specialName = (x: Special) => `${x.who.join(" and ")}’s ${x.kind}`;
+/** "July 4 is Dad’s birthday!" for the special days in a list of dates. */
+export function specialNews(dates: string[]) {
+  const l = dates.filter((d) => specialOn(d).length);
+  return l.length > 2 ? `You picked ${l.length} special days. Look for the cakes and hearts.` : l.map((d) => `${longDate(d).split(", ")[1]} is ${specialOn(d).map(specialName).join(" and ")}!`).join(" ");
+}
 /** One outing on the list means it's already decided, so there's nothing to vote on. */
 export const decided = (r: Round) => (r.options.length === 1 ? r.options[0] : "");
 

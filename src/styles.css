@@ -129,3 +129,7 @@ body.covered { overflow: hidden; } .more { position: fixed; inset: 0; z-index: 6
 .mark { display: flex; align-items: center; gap: 7px; margin: 4px 0; font-size: 1rem; font-weight: 600; } .who .mark { font-size: 1.125rem; }
 .specials { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .specials li { display: flex; align-items: center; gap: 12px; } .specials li > .badge { width: 34px; height: 34px; } .specials li > .badge svg { width: 22px; height: 22px; } .specials li > span:nth-child(2) { display: grid; flex: 1; min-width: 0; } .specials .faces { margin: 0; flex: none; }
 .day .badge + .badge { top: auto; bottom: -7px; } .mark.mark > .badge.badge { flex: none; width: 24px; height: 24px; display: grid; }
+.status p > .badge { width: 32px; height: 32px; } .status p > .badge svg { width: 21px; height: 21px; } .rank[aria-pressed=true] .badge, .status .badge { box-shadow: 0 0 0 1.500px #fff; }
+.also { border: 2px solid var(--b); border-radius: 14px; background: #fff; padding: 10px 16px; } .also .mark { font-size: 1.125rem; }
+.live { position: relative; aspect-ratio: 393 / 520; overflow: hidden; } .live > div { position: absolute; top: 0; left: 0; width: 393px; padding: 14px 18px; transform-origin: 0 0; } .slides .live p { font-size: 1.0625rem; min-height: 0; margin: 0 0 14px; }
+.live[inert] { opacity: 1; }
