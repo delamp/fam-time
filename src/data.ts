@@ -106,6 +106,8 @@ export const monthName = (m: string) => D(m + "-01").toLocaleDateString("en-US",
 
 /** What one person ranked, favorite first. */
 export type Stand = { person: string; picks: string[]; dates: string[] };
+/** A few days by name, or how many when there are a lot. */
+export const dayWords = (l: string[], say: (l: string[]) => string) => (l.length > 5 ? `${l.length} days in ${[...new Set(l.map((x) => monthName(x.slice(0, 7))))].join(" and ")}` : say(l.map(shortDate)));
 export const PLACE = ["1st", "2nd", "3rd"];
 export type Ranked = { id: string; people: { person: string; at: number }[]; points: number; top: boolean };
 /** A first choice is worth 3 points, a second 2, a third 1. Outings go by points. Days go by how many people can come, then points. */

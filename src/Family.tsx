@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Calendar } from "./Cal";
-import { HOUSES, PLACE, ranked, clock, decided, drives, everyone, faceOf, homeOf, longDate, lookNow, monthName, outing, shortDate, style, today, wearer, type FamilyState, type Result, type Round } from "./data";
+import { HOUSES, PLACE, dayWords, ranked, clock, decided, drives, everyone, faceOf, homeOf, longDate, lookNow, monthName, outing, shortDate, style, today, wearer, type FamilyState, type Result, type Round } from "./data";
 import { ICONS, IconGrid } from "./Face";
 import { Install, Welcome, canInstall } from "./Install";
 import { Art } from "./Art";
 import { go, type Tab } from "./nav";
 import { ApiError, Loading, api, calendarUrl, changeCount, hush, learn, names, say, standalone, store, useAct } from "./shared";
-import { Dock, Going, Hero, Note, Places, RankRow, Roster, Score, TabBar, reorder } from "./Ui";
+import { Dock, Going, Hero, Note, Places, RankGrid, RankRow, Roster, Score, TabBar, reorder } from "./Ui";
 
 type Draft = { picks: string[]; dates: string[]; out: boolean; note: string };
 const empty: Draft = { picks: [], dates: [], out: false, note: "" };
@@ -126,10 +126,10 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
   const list = ranked(finding ? r.dates : r.options, state.standing ?? [], finding);
   const waiting = everyone().filter((h) => !state.voted.includes(h));
   if (!editing) return (
-    <><Hero title={`You’re all set, ${me}`} sub={finding ? (d.dates.length ? `You can make ${names(d.dates.map(shortDate))}.` : `You can’t make ${m}.`) : `Your top ${d.picks.length === 1 ? "pick" : d.picks.length}: ${names(d.picks.map((x) => outing(x).name))}.`}><Roster done={state.voted} /></Hero>
+    <><Hero title={`You’re all set, ${me}`} sub={finding ? (d.dates.length ? `You can make ${dayWords(d.dates, names)}.` : `You can’t make ${m}.`) : `Your top ${d.picks.length === 1 ? "pick" : d.picks.length}: ${names(d.picks.map((x) => outing(x).name))}.`}><Roster done={state.voted} /></Hero>
       <main className="page"><p>{waiting.length ? `Still waiting on ${names(waiting)}.` : "Everyone has answered."} {finding && !set ? "Once we have a day, you’ll vote on what to do right here." : "The plan will show up right here."}</p>
         {set && <Going id={set} />}
-        {state.standing && state.standing.length > 0 && <section><h2>How it’s looking so far</h2><ul className="tally standing">{list.map((x) => <li key={x.id} className={x.top ? "top" : ""}><span><b>{finding ? longDate(x.id) : outing(x.id).name}</b><Places x={x} days={finding} /></span><Score x={x} days={finding} /></li>)}</ul></section>}
+        {state.standing && state.standing.length > 0 && <section><h2>How it’s looking so far</h2><ul className="tally standing">{list.filter((x, i) => list.length <= 8 || (i < 8 && x.people.length > 0)).map((x) => <li key={x.id} className={x.top ? "top" : ""}><span><b>{finding ? longDate(x.id) : outing(x.id).name}</b><Places x={x} days={finding} /></span><Score x={x} days={finding} /></li>)}</ul></section>}
         <button className="btn" onClick={() => setEditing(true)}>Change my answer</button></main></>
   );
   const at = homeOf(me);
@@ -139,7 +139,7 @@ function Ballot({ r, state, code, onState }: { r: Round; state: FamilyState; cod
       <main className="page">
         {set && <Going id={set} />}{r.note && <p className="note">{r.note}</p>}
         {finding ? <fieldset><legend className="sr">Days that work</legend><p>{r.dates.length === 1 ? "Tap it if you can make it." : r.dates.length === 2 ? "Tap your favorite day first. Tap the other one too if it works." : "Tap your favorite day first, then your second and third. Then tap any others that work."}</p>
-          <div className="dates">{r.dates.map((x) => <RankRow key={x} id={x} list={d.dates} label={longDate(x)} note={marked.includes(x) ? "You marked this day free" : ""} onTap={() => change({ out: false, dates: reorder(d.dates, x) })} />)}
+          <div className="dates">{r.dates.length > 8 ? <RankGrid dates={r.dates} list={d.dates} marked={marked} onTap={(x) => change({ out: false, dates: reorder(d.dates, x) })} /> : r.dates.map((x) => <RankRow key={x} id={x} list={d.dates} label={longDate(x)} note={marked.includes(x) ? "You marked this day free" : ""} onTap={() => change({ out: false, dates: reorder(d.dates, x) })} />)}
             <label className="pick quietly"><input type="checkbox" checked={d.out} onChange={(e) => change({ out: e.currentTarget.checked, dates: [] })} /><span>None of these</span></label></div></fieldset>
         : <fieldset><legend className="sr">Your top {need}</legend><p>{need > 2 ? "Tap your favorite first, then your second and third." : "Tap your favorite first, then your second."} Tap one again to take it off.</p><div className="cards">{r.options.map((id) => { const x = outing(id), n = d.picks.indexOf(id); return (
             <div key={id} className={"card" + (n === 0 ? " on" : n > 0 ? " on also" : "")}><label><input type="checkbox" checked={n >= 0} aria-label={x.name + (n >= 0 ? `, ${PLACE[n]} choice` : "")} onChange={(e) => { if (n < 0 && d.picks.length >= need) { e.currentTarget.checked = false; return say("err", `You already picked ${need}. Tap one to take it off first.`); } change({ picks: reorder(d.picks, id) }); }} /><Art id={id} />{n >= 0 && <em>{PLACE[n]} choice</em>}

@@ -93,3 +93,10 @@ export const RankRow = ({ id, list, label, note, onTap }: { id: string; list: st
   const at = list.indexOf(id);
   return <button type="button" className="rank" aria-pressed={at >= 0} aria-label={`${label}${at >= 0 ? `, ${PLACE[at] ?? "also works"}` : ""}`} onClick={onTap}><span><b>{label}</b>{note && <small>{note}</small>}</span><i aria-hidden="true">{at < 0 ? "" : PLACE[at] ?? "✓"}</i></button>;
 };
+
+/** When we're asking about a lot of days, a calendar beats a long list. Tap in order, same as the list. */
+export function RankGrid({ dates, list, marked, onTap }: { dates: string[]; list: string[]; marked: string[]; onTap: (x: string) => void }) {
+  return <>{[...new Set(dates.map((x) => x.slice(0, 7)))].map((m) => { const last = new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0).getDate(); return (
+    <section key={m} className="calbox"><h2>{monthName(m)}</h2><div className="grid">{["S", "M", "T", "W", "T", "F", "S"].map((x, i) => <span key={i} className="dow" aria-hidden="true">{x}</span>)}
+      {Array.from({ length: last }, (_, i) => { const x = iso(m, i + 1), at = list.indexOf(x), ask = dates.includes(x); return <button key={x} type="button" className={"day rday" + (at >= 0 && at < 3 ? " placed" : "")} style={i === 0 ? { gridColumnStart: weekday(x) + 1 } : undefined} disabled={!ask} aria-pressed={at >= 0} aria-label={`${longDate(x)}${at >= 0 ? `, ${PLACE[at] ?? "also works"}` : ""}`} onClick={() => onTap(x)}><b>{i + 1}</b><small>{at < 0 ? (marked.includes(x) ? "free" : "") : PLACE[at] ?? "✓"}</small></button>; })}</div></section>); })}</>;
+}

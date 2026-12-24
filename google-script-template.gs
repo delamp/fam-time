@@ -136,11 +136,28 @@ function change_(b) {
       if (now && now.stage !== 'posted' && now.stage !== 'skipped') throw oops_('Finish or delete the current month first.');
       if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(b.month || '')) throw oops_('Pick the month.');
       var dates = unique_(list_(b.dates).filter(isDate_)).sort();
-      if (dates.length < 1 || dates.length > 8) throw oops_('Add 1 to 8 dates.');
+      if (!dates.length) throw oops_('Add at least one day.');
       deadline_(b.deadline, dates[0]);
       // One outing here means it's already decided, so there's no vote.
       var known = options_(b.pick ? [b.pick] : []);
       append_('Rounds', [Utilities.getUuid(), String(Date.now()), b.month, 'dates', '', b.deadline, JSON.stringify(dates), '', JSON.stringify(known), text_(b.note, 400), '']);
+      break;
+    case 'setdates':
+      // Add or remove days while we're still finding one. Answers stay, minus any day that's gone.
+      r = round_(b.roundId);
+      if (r.stage !== 'dates') throw oops_('The date is already set.');
+      var next = unique_(list_(b.dates).filter(isDate_)).sort();
+      if (!next.length) throw oops_('Add at least one day.');
+      var move = { dates: JSON.stringify(next) };
+      if (r.deadline > next[0]) { deadline_(next[0]); move.deadline = next[0]; }
+      setRound_(r, move);
+      answers_(r, 'Dates').forEach(function (v) {
+        var had = v.dates || [], keep = had.filter(function (x) { return next.indexOf(x) >= 0; });
+        if (keep.length === had.length) return;
+        // If every day they picked is gone, ask them again.
+        if (keep.length) put_(tab_('Dates'), v._row, TABS.Dates.indexOf('dates') + 1, [JSON.stringify(keep)]);
+      });
+      removeRows_('Dates', function (x) { return x.round === r.id && x.dates && JSON.parse(x.dates).length > 0 && !JSON.parse(x.dates).some(function (y) { return next.indexOf(y) >= 0; }); });
       break;
     case 'setdate':
       r = round_(b.roundId);
