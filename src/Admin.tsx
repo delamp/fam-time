@@ -90,7 +90,7 @@ const waitingOn = (l: Answer[]) => everyone().filter((h) => !l.some((v) => v.per
 /** The message that goes with the answer we're waiting for. */
 const askText = (r: Round) => { const m = monthName(r.month), set = decided(r), by = shortDate(r.deadline);
   return r.stage === "vote" ? `Fam Time is on for ${longDate(r.date)}! Rank your top three things to do by ${by}:` : together(r) ? `Fam Time: let’s plan our ${m} outing! Tap the days that work and rank your top three places by ${by}:` : `Fam Time: ${set ? `we’re doing ${outing(set).name} in ${m}!${r.treat ? ` It’s on ${r.treat}.` : ""}` : `are we doing something in ${m}?`} Tap the days that work for you, favorite first, by ${by}:`; };
-const invite = (x: PersonLink) => `Hey ${x.person}! This is your own link to Fam Time, where we pick what we’re doing next. Tap it and follow the steps to put it on your phone. It’s just for you, so please don’t forward it: ${ownLink(x.code)}`;
+const invite = (x: PersonLink) => `Hey ${x.person}! This is your own link to Fam Time, where we pick what we’re doing next. Tap it and follow the steps to put it on your phone: ${ownLink(x.code)}`;
 const LOOKS = { christmas: "Christmas", winter: "Winter", base: "Everyday" };
 const Person1 = (p: string) => void go("manage", "person:" + p);
 
