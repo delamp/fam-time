@@ -60,6 +60,8 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 function handle_(b) {
+  var pretend = JSON.parse(props_().getProperty('tester') || 'null');
+  if (pretend && b.code && text_(b.code, 60).toLowerCase() === pretend.code) return test_(pretend, b);
   if (b.action === 'state') { var p = who_(b.code); seen_(p, b.app === true); return familyState_(p); }
   if (b.action === 'login') { return login_(b.pass); }
   if (b.action !== 'dates' && b.action !== 'vote' && b.action !== 'free' && b.action !== 'face' && b.action !== 'setup') {
@@ -168,6 +170,11 @@ function change_(b) {
       deadline_(b.deadline, b.date);
       setRound_(r, { stage: 'vote', closed: '', date: b.date, options: JSON.stringify(options), deadline: b.deadline, note: text_(b.note, 400) });
       break;
+    case 'tester':
+      // A new test link, with nothing answered. The old one stops working. Send off: true to just remove it.
+      if (b.off === true) props_().deleteProperty('tester');
+      else props_().setProperty('tester', JSON.stringify({ code: code_('tester'), free: {} }));
+      break;
     case 'skip': r = round_(b.roundId); if (r.stage === 'dates') setRound_(r, { stage: 'skipped', closed: 'yes' }); break;
     case 'close': r = round_(b.roundId); if (r.open) setRound_(r, { closed: 'yes' }); break;
     case 'reopen':
@@ -237,6 +244,36 @@ function familyState_(me) {
     free: free_()
   };
 }
+/** A pretend family member for trying the app. What they do is kept here, never in the Sheet, so nobody else sees or counts it. */
+function test_(t, b) {
+  var me = 'Tester', r, all = rounds_();
+  if (b.action === 'dates' || b.action === 'vote') {
+    r = round_(b.roundId);
+    if (r.stage !== b.action || !r.open) throw oops_(b.action === 'dates' ? 'We’re done picking dates.' : 'Voting has closed.', 'closed');
+    b.person = PEOPLE[0][0];
+    var v = clean_(r, b);
+    v.person = me; v.round = r.id; v.stage = r.stage; v.updated = Date.now();
+    t.answer = v;
+  } else if (b.action === 'free') {
+    if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(b.month || '')) throw oops_('Pick a month that hasn’t passed.');
+    t.free[b.month] = unique_(list_(b.days).filter(function (x) { return Math.floor(x) === x && x >= 1 && x <= 31; }));
+  } else if (b.action === 'face') {
+    if (!/^[ah][1-9]\d?$/.test(text_(b.face, 4))) throw oops_('Pick an icon.');
+    t.face = b.face;
+  } else if (b.action !== 'state') throw oops_('Something went wrong. Try again.');
+  if (b.action !== 'state') props_().setProperty('tester', JSON.stringify(t));
+  var s = familyState_(me), a = t.answer;
+  r = all[0] || null;
+  s.people = PEOPLE.map(function (l, i) { return i ? l : l.concat([me]); });
+  s.faces[me] = t.face || 'a2';
+  Object.keys(t.free).forEach(function (m) { if (m >= today_().slice(0, 7)) s.free.push({ person: me, month: m, days: t.free[m] }); });
+  if (r && a && a.round === r.id && a.stage === r.stage) {
+    var mine = { person: me, favorite: a.favorite, dates: a.dates ? JSON.parse(a.dates) : [], note: a.note, updated: a.updated };
+    s.mine = show_(mine); s.voted.push(me);
+    s.standing = answers_(r).concat([mine]).map(function (v) { return { person: v.person, picks: picks_(v.favorite), dates: v.dates || [] }; });
+  }
+  return s;
+}
 function picks_(s) { return !s ? [] : s.charAt(0) === '[' ? JSON.parse(s) : [s]; }
 function show_(v) { return { person: v.person, picks: picks_(v.favorite), dates: v.dates || [], note: v.note, at: Number(v.updated) }; }
 /** Days people marked free, from this month on. Everyone in the family sees these. */
@@ -254,6 +291,7 @@ function adminState_() {
     votes: r ? answers_(r, 'Votes').map(show_) : [],
     past: all.slice(1).filter(function (x) { return x.result; }).map(function (x) { return x.result; }),
     free: free_(),
+    tester: (JSON.parse(props.tester || 'null') || {}).code || '',
     links: Object.keys(codes).map(function (p) { var s = JSON.parse(props['seen-' + p] || '{}'); return { person: p, code: codes[p], at: s.at || 0, app: s.app === true }; })
   };
 }
