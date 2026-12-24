@@ -8,7 +8,7 @@ const PAGES = [
   ["See who’s in", "Faces light up as people answer. Once you’ve answered, you can see which day is winning."],
   ["Vote on what we do", "Sometimes we’ll have a day but not a plan. Tap your top three, favorite first."],
   ["Get the plan", "When it’s set, you’ll see the day, the place and what time to leave your house."],
-  ["Mark your free days", "Tap Calendar anytime to mark the days you’re free. It makes picking the next one easy."],
+  ["Mark your free days", "Tap Calendar anytime to mark the days you’re free, or to see when everyone else is."],
   ["Make it yours", "Tap Me to change your icon. You can replay this guide there, too."],
 ];
 export const seenGuide = () => store.get("fam-guide") === "done";
