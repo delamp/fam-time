@@ -381,8 +381,9 @@ function faces_() {
   return out;
 }
 // An icon is like h3, or h3c to keep one look all year: b everyday, c Christmas, w winter.
-function isFace_(x) { return typeof x === 'string' && /^[ah][1-9]\d?[bcw]?$/.test(x); }
-function bare_(x) { return String(x || '').replace(/[bcw]$/, ''); }
+// The one with a choice of facial hair ends in a capital letter, like h1D or h1cD.
+function isFace_(x) { return typeof x === 'string' && /^([ah][1-9]\d?[bcw]?|h1[bcw]?[A-G])$/.test(x); }
+function bare_(x) { return String(x || '').replace(/[bcw]?[A-G]?$/, ''); }
 function style_() { return JSON.parse(props_().getProperty('style') || '{"season":"auto","hidden":[]}'); }
 function known_(person) { return PEOPLE.some(function (l) { return l.indexOf(person) >= 0; }); }
 function clean_(r, b) {

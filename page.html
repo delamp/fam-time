@@ -31,7 +31,7 @@
   if (ios || own || was) m.remove();
   if (!ios) return;
   var i = new URLSearchParams(location.search).get('i') || (was === k ? face : '');
-  if (!/^[ah][1-9]\d?$/.test(i)) i = '';
+  if (!/^[ah][1-9]\d?[A-G]?$/.test(i)) i = '';
   if (own) try { history.replaceState(history.state, '', '?k=' + k + (i ? '&i=' + i : '') + '#' + k); } catch (e) {}
   if (i) document.querySelector('link[rel=apple-touch-icon]').href = 'faces/' + i + '-192.png';
 })();

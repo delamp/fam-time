@@ -14,10 +14,12 @@ export function setHouses(houses: string[], people: string[][], drives: Record<s
 export type Style = { season: "auto" | "base" | "christmas" | "winter"; hidden: string[] };
 let FACES: Record<string, string> = {}, STYLE: Style = { season: "auto", hidden: [] };
 export function setFaces(f: Record<string, string>, s?: Style) { FACES = f; if (s) STYLE = s; }
-/** The icon without its look, and the look if they chose to keep one all year. */
-export const bare = (id: string) => id.replace(/[bcw]$/, "");
+/** The icon without its look or facial hair, and the look if they chose to keep one all year. */
+export const bare = (id: string) => id.replace(/[bcw]?[A-G]?$/, "");
 export const PINS = { b: "base", c: "christmas", w: "winter" } as const;
-export const pinOf = (person: string) => (/[bcw]$/.exec(FACES[person] ?? "")?.[0] ?? "") as "" | keyof typeof PINS;
+export const pinOf = (person: string) => (/([bcw])[A-G]?$/.exec(FACES[person] ?? "")?.[1] ?? "") as "" | keyof typeof PINS;
+/** The facial hair they picked, if their icon has a choice. */
+export const beardOf = (person: string) => /[A-G]$/.exec(FACES[person] ?? "")?.[0] ?? "";
 export const faceOf = (person: string) => (FACES[person] ? bare(FACES[person]) : "") || `a${everyone().indexOf(person) + 1}`;
 export const wearer = (id: string) => [...everyone(), ...kids()].find((p) => faceOf(p) === id) ?? "";
 export const style = () => STYLE;

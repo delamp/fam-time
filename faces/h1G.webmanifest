@@ -1,0 +1,37 @@
+{
+ "id": "/fam-time/",
+ "name": "Cook Fam Time",
+ "short_name": "Fam Time",
+ "description": "Vote on our next family outing",
+ "start_url": "../",
+ "scope": "../",
+ "display": "standalone",
+ "background_color": "#F6F4EF",
+ "theme_color": "#F6F4EF",
+ "icons": [
+  {
+   "src": "h1G-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "h1G-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "h1G-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "h1G-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

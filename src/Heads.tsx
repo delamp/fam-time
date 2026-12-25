@@ -4,6 +4,15 @@ export type Look = "base" | "christmas" | "winter";
 const K = "#15182b", W = "#fff", RED = "#d92f1f", GREEN = "#1d7a55", GOLD = "#ffb71b";
 const FACE = "M28 46Q28 30 50 30T72 46V58Q70 82 50 82T28 58Z";
 const BEARD = "M27.500 52V60Q30 84 50 84T72.500 60V52Q69 56 68 62 64 63 58 62.500 54 60 50 61.500 46 60 42 62.500 36 63 32 62 31 56 27.500 52Z";
+/** Facial hair to pick from. The full beard is the one the face comes with, so it has no letter. */
+export const BEARDS: [string, string][] = [["", "Full beard"], ["B", "Stubble"], ["C", "Short beard"], ["D", "Goatee"], ["E", "Mustache"], ["F", "Chin strap"], ["G", "Long beard"], ["A", "Clean shaven"]];
+const CUTS: Record<string, string> = {
+  C: "M27.500 55V60Q30 84 50 84T72.500 60V55Q71 64 66.500 70.500 63.500 64.500 58 63 54 61 50 62.500 46 61 42 63 36.500 64.500 33.500 70.500 29 64 27.500 55Z",
+  D: "M37.500 67Q41 60 50 62 59 60 62.500 67L61.500 76Q59 85 50 85T38.500 76Z",
+  E: "M35.500 67.500Q41 58.500 50 62 59 58.500 64.500 67.500 57 66.500 50 67.500 43 66.500 35.500 67.500Z",
+  F: "M27.500 53V60Q30 84.500 50 84.500T72.500 60V53Q71 62 68 67.500 62 79.500 50 79.500T32 67.500Q29 62 27.500 53Z",
+  G: "M27.500 52V60Q28 77 35 88 42 98 50 98T65 88Q72 77 72.500 60V52Q69 56 68 62 64 63 58 62.500 54 60 50 61.500 46 60 42 62.500 36 63 32 62 31 56 27.500 52Z",
+};
 const s = (d: string, c: string, w = 2) => <path d={d} fill="none" stroke={c} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />;
 
 // ---- Hats. Each sits with its brim near y = 32.
@@ -18,14 +27,14 @@ const Beret = <><path d="M20 30Q15 11 45 10 80 9 80 26 79 34 66 33H32Q22 34 20 3
 const Band = <>{s("M26.500 41Q50 26 73.500 41", "#2f9e86", 10)}<ellipse cx="50" cy="33.500" rx="6" ry="6.500" fill="#23806c" /></>;
 const Cub = <><g fill="#8a5433"><circle cx="29" cy="16" r="8" /><circle cx="71" cy="16" r="8" /></g><g fill="#e8bd8d"><circle cx="29" cy="16" r="4" /><circle cx="71" cy="16" r="4" /></g>{beanie("#8a5433", "#e8bd8d", "#8a5433")}</>;
 
-type Head = { id: string; name: string; bg: string; skin: string; shade: string; shirt: string; back?: (hat: boolean) => ComponentChildren; hair: (hat: boolean) => ComponentChildren; brow?: string; lip?: string; beard?: ComponentChildren; extra?: ComponentChildren; noEyes?: boolean; ears?: boolean; mouth?: ComponentChildren; hats: Record<"christmas" | "winter", ComponentChildren>; down?: number };
+type Head = { id: string; name: string; bg: string; skin: string; shade: string; shirt: string; back?: (hat: boolean) => ComponentChildren; hair: (hat: boolean) => ComponentChildren; brow?: string; lip?: string; beard?: ComponentChildren; extra?: ComponentChildren; noEyes?: boolean; ears?: boolean; mouth?: ComponentChildren; cuts?: boolean; hats: Record<"christmas" | "winter", ComponentChildren>; down?: number };
 const HAIR = "#1d1a1f", LOC = "#2b2222";
 const locs = (xs: number[], y1: number, y2: number, c = LOC, w = 6) => <>{xs.map((x, i) => <g key={x}>{s(`M${x < 50 ? x + 3 : x - 3} ${y1}Q${x} ${(y1 + y2) / 2} ${x} ${y2 - (i % 2) * 5}`, c, w)}</g>)}</>;
 const ALL: Head[] = [
   { id: "h1", name: "Big curls", bg: "#ffb71b", skin: "#8f5a3c", shade: "#74452c", shirt: "#23306b", ears: true, down: 5,
     back: (h) => <g fill={HAIR}>{(h ? [[21, 36, 10], [79, 36, 10], [24, 27, 10], [76, 27, 10]] : [[22, 34, 11], [78, 34, 11], [27, 21, 12], [73, 21, 12], [41, 13, 12], [59, 13, 12], [50, 24, 18]]).map(([x, y, r]) => <circle key={`${x}${y}`} cx={x} cy={y} r={r} />)}</g>,
     hair: () => <path d="M27 48Q25 27 50 27T73 48Q70 39 63 37 50 34 37 37 30 39 27 48Z" fill={HAIR} />,
-    beard: <path d={BEARD} fill={HAIR} />, hats: { christmas: Santa, winter: muffs(RED, "#a51f12") } },
+    beard: <path d={BEARD} fill={HAIR} />, cuts: true, hats: { christmas: Santa, winter: muffs(RED, "#a51f12") } },
   { id: "h2", name: "Sunglasses", bg: "#ffb9cf", skin: "#9c6442", shade: "#7f4d30", shirt: "#7fa6d6", lip: "#7a2b3a", noEyes: true,
     back: () => <path d="M50 14Q79 13 81 46 81 66 90 78 92 92 78 96H22Q9 90 14 76 20 62 19 46 21 14 50 14Z" fill="#17151b" />,
     hair: () => <><path d="M26 58Q22 25 50 24T74 58Q73 44 66 37L62 46 58 36 50 45 45 37 36 45Q29 46 26 58Z" fill="#17151b" />{s("M33 24Q41 18 50 18", "#4a4656", 2.500)}</>,
@@ -62,14 +71,15 @@ const ALL: Head[] = [
     hair: () => <path d="M27 45Q26 23 50 23T73 45Q70 36 62 34 50 32 38 34 30 36 27 45Z" fill="#3a2921" />,
     mouth: <><path d="M45 72Q47.500 69 50 70.300 52.500 69 55 72 53 75.500 50 75.500T45 72Z" fill="#b5605a" />{s("M45.500 72.200Q50 73.400 54.500 72.200", "#6b2430", 1.400)}</>, hats: { christmas: Elf, winter: Cub } },
 ];
-const One = (h: Head) => (look: Look) => {
+const One = (h: Head) => (look: Look, cut = "") => {
+  const beard = !h.cuts || !cut ? h.beard : cut === "A" ? null : <path d={CUTS[cut] ?? BEARD} fill={HAIR} opacity={cut === "B" ? 0.34 : 1} />;
   const hat = look === "base" ? null : h.hats[look], kid = h.id === "h9", covers = !!hat && hat !== Antlers && hat !== Holly && hat !== Band && !(look === "winter" && ["h1", "h7"].includes(h.id));
   const ey = kid ? 56 : 52.500, y = h.down && !covers ? h.down : 0;
   return <><rect width="100" height="100" fill={h.bg} /><g transform={`translate(0 ${3 + y})`}>
     {h.back?.(covers)}
     <path d="M41 74H59V86Q50 92 41 86Z" fill={h.shade} /><path d="M12 112Q14 88 40 84 50 92 60 84 86 88 88 112Z" fill={h.shirt} />
     {h.ears && <g fill={h.skin}><ellipse cx="26.500" cy="55" rx="4.500" ry="6.500" /><ellipse cx="73.500" cy="55" rx="4.500" ry="6.500" /></g>}
-    <path d={kid ? "M26 48Q26 28 50 28T74 48Q76 54 75 62 72 81 50 81T25 62Q24 54 26 48Z" : FACE} fill={h.skin} />{h.beard}{h.hair(covers)}
+    <path d={kid ? "M26 48Q26 28 50 28T74 48Q76 54 75 62 72 81 50 81T25 62Q24 54 26 48Z" : FACE} fill={h.skin} />{beard}{h.hair(covers)}
     {!h.noEyes && <><g fill={K}><ellipse cx="40" cy={ey} rx={kid ? 4.600 : 3.100} ry={kid ? 5.200 : 3.600} /><ellipse cx="60" cy={ey} rx={kid ? 4.600 : 3.100} ry={kid ? 5.200 : 3.600} /></g><g fill={W}><circle cx="41.200" cy={ey - 1.500} r={kid ? 1.800 : 1.200} /><circle cx="61.200" cy={ey - 1.500} r={kid ? 1.800 : 1.200} /></g></>}
     {!h.noEyes && s(kid ? "M36 47Q40 45 43 46.500M57 46.500Q60 45 64 47" : "M34.500 44.500Q40 41 45 43.500M55 43.500Q60 41 65.500 44.500", h.brow ?? "#2a1d1c", h.lip ? 1.800 : 2.600)}
     {h.lip && !h.noEyes && s("M36.700 51 34.500 49M63.300 51 65.500 49", K, 1.600)}
@@ -79,4 +89,4 @@ const One = (h: Head) => (look: Look) => {
     {h.extra}{hat}
   </g></>;
 };
-export const HEADS = ALL.map((h) => ({ id: h.id, name: h.name, draw: One(h) }));
+export const HEADS = ALL.map((h) => ({ id: h.id, name: h.name, cuts: !!h.cuts, draw: One(h) }));

@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { PINS, everyone, faceOf, kids, lookNow, pinOf } from "./data";
+import { PINS, bare, beardOf, wearer, everyone, faceOf, kids, lookNow, pinOf } from "./data";
 import type { Special } from "./data";
-import { HEADS, type Look } from "./Heads";
+import { BEARDS, HEADS, type Look } from "./Heads";
 
 // Eight animal faces, in the same order as the people list. Names stay out of this public file.
 const K = "#15182b", W = "#fff", eyes = (y: number, gap = 9, c = K) => <g fill={c}><circle cx={32 - gap} cy={y} r="3.200" /><circle cx={32 + gap} cy={y} r="3.200" /><g fill={W}><circle cx={33 - gap} cy={y - 1} r="1" /><circle cx={33 + gap} cy={y - 1} r="1" /></g></g>;
@@ -25,15 +25,15 @@ const DRESS: Record<Look, preact.ComponentChildren> = {
   winter: <g><path d="M8 52Q32 64 56 52L58 61Q32 73 6 61Z" fill="#d92f1f" /><path d="M14 55l-2 9M24 58l-1 8M40 58l1 8M50 55l2 9" stroke="#fff" strokeWidth="2.500" /></g>,
 };
 /** Every icon there is. The person who manages Fam Time decides which ones are on the list. */
-export const ICONS: { id: string; name: string; box: number; draw: (l: Look) => preact.ComponentChildren }[] = [
+export const ICONS: { id: string; name: string; box: number; cuts?: boolean; draw: (l: Look, cut?: string) => preact.ComponentChildren }[] = [
   ...HEADS.map((h) => ({ ...h, box: 100 })),
   ...FACES.map((f, i) => ({ id: `a${i + 1}`, name: ANIMALS[i], box: 64, draw: (l: Look) => <>{f}{DRESS[l]}</> })),
 ];
 export function Icon({ id, big, look }: { id: string; big?: boolean; look?: Look }) {
-  const x = ICONS.find((y) => y.id === id);
-  return x ? <svg className={big ? "face big" : "face"} viewBox={`0 0 ${x.box} ${x.box}`} aria-hidden="true">{x.draw(look ?? lookNow())}</svg> : null;
+  const x = ICONS.find((y) => y.id === bare(id));
+  return x ? <svg className={big ? "face big" : "face"} viewBox={`0 0 ${x.box} ${x.box}`} aria-hidden="true">{x.draw(look ?? lookNow(), /[A-G]$/.exec(id)?.[0])}</svg> : null;
 }
-export const Face = ({ who, big }: { who: string; big?: boolean }) => (everyone().includes(who) || kids().includes(who) ? <Icon id={faceOf(who)} big={big} look={pinOf(who) ? PINS[pinOf(who) as "b"] : undefined} /> : null);
+export const Face = ({ who, big }: { who: string; big?: boolean }) => (everyone().includes(who) || kids().includes(who) ? <Icon id={faceOf(who) + beardOf(who)} big={big} look={pinOf(who) ? PINS[pinOf(who) as "b"] : undefined} /> : null);
 export const Faces = ({ l }: { l: string[] }) => (l.length ? <span className="faces">{l.map((p) => <Face key={p} who={p} />)}</span> : null);
 const PIN_NAMES = [["", "Match the season"], ["b", "Everyday"], ["c", "Christmas"], ["w", "Winter"]] as const;
 /** Choose a look, then an icon. "Match the season" changes hats by itself. */
@@ -42,8 +42,11 @@ export function IconGrid({ ids, who, off, onPick }: { ids: string[]; who: string
   return (
     <><div className="chips" role="radiogroup" aria-label="Look">{PIN_NAMES.map(([v, name]) => <button key={v} type="button" role="radio" aria-checked={pin === v} aria-pressed={pin === v} onClick={() => setPin(v)}>{name}</button>)}</div>
       <p className="hint">{pin ? "This look stays on all year. Tap an icon to save it." : "Santa hats in December, winter gear in January and February, everyday after that. Tap an icon to save it."}</p>
-      <div className="icons">{ICONS.filter((x) => ids.includes(x.id)).map((x) => { const why = off?.(x.id) ?? ""; return <button key={x.id} type="button" aria-pressed={faceOf(who) === x.id && pinOf(who) === pin} disabled={!!why} aria-label={x.name + (why ? `, ${why}` : "")} onClick={() => onPick(x.id + pin)}><Icon id={x.id} look={look} /><small>{why || x.name}</small></button>; })}</div></>
+      <div className="icons">{ICONS.filter((x) => ids.includes(x.id)).map((x) => { const why = off?.(x.id) ?? ""; return <button key={x.id} type="button" aria-pressed={faceOf(who) === x.id && pinOf(who) === pin} disabled={!!why} aria-label={x.name + (why ? `, ${why}` : "")} onClick={() => onPick(x.id + pin + (faceOf(who) === x.id ? beardOf(who) : ""))}><Icon id={x.id + (wearer(x.id) ? beardOf(wearer(x.id)) : "")} look={look} /><small>{why || x.name}</small></button>; })}</div></>
   );
 }
+/** Some faces come with a choice of facial hair. */
+export const hasBeards = (who: string) => !!ICONS.find((x) => x.id === faceOf(who))?.cuts;
+export const BeardGrid = ({ who, onPick }: { who: string; onPick: (id: string) => void }) => <div className="icons">{BEARDS.map(([v, name]) => <button key={v} type="button" aria-pressed={beardOf(who) === v} onClick={() => onPick(faceOf(who) + pinOf(who) + v)}><Icon id={faceOf(who) + v} look={pinOf(who) ? PINS[pinOf(who) as "b"] : undefined} /><small>{name}</small></button>)}</div>;
 /** A cake for birthdays, a heart for anniversaries. */
 export const Glyph = ({ kind }: { kind: Special["kind"] }) => <svg viewBox="0 0 24 24" aria-hidden="true">{kind === "birthday" ? <><path d="M12 2.500c1.800 2 2.300 3 2.300 4a2.300 2.300 0 0 1-4.600 0c0-1 .5-2 2.300-4Z" fill="var(--m)" /><path d="M11 9h2v3h5a2.500 2.500 0 0 1 2.500 2.500V16c-1.400 0-1.400 1.200-2.800 1.200S16.300 16 14.900 16s-1.500 1.200-2.900 1.200S10.500 16 9.100 16s-1.400 1.200-2.800 1.200S4.900 16 3.500 16v-1.500A2.500 2.500 0 0 1 6 12h5V9ZM3.500 18.500c1.400 0 1.400 1 2.800 1s1.400-1 2.800-1 1.500 1 2.900 1 1.500-1 2.900-1 1.400 1 2.800 1 1.400-1 2.800-1V22h-17v-3.500Z" fill="#fff" /></> : <path d="M12 20.500C5 15.500 3 12.300 3 9a4.700 4.700 0 0 1 9-2 4.700 4.700 0 0 1 9 2c0 3.300-2 6.500-9 11.500Z" fill="#fff" />}</svg>;
