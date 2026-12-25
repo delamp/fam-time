@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState, useRef } from "react";
 import { Calendar } from "./Cal";
-import { beardOf, HOUSES, PLACE, dayWords, ranked, clock, decided, drives, everyone, runsIt, faceOf, pinOf, homeOf, longDate, lookNow, monthName, outing, shortDate, style, today, wearer, type FamilyState, type Result, type Round, together, eventName, type Ev } from "./data";
-import { BeardGrid, ICONS, IconGrid, hasBeards } from "./Face";
+import { fullOf, HOUSES, PLACE, dayWords, ranked, clock, decided, drives, everyone, runsIt, faceOf, pinOf, homeOf, longDate, lookNow, monthName, outing, shortDate, style, today, wearer, type FamilyState, type Result, type Round, together, eventName, type Ev } from "./data";
+import { ICONS, IconGrid } from "./Face";
 import { Guide, seenGuide } from "./Guide";
 import { hasMore, openMore } from "./More";
 import { Install, Nudge, Welcome, notAdded, wearIcon } from "./Install";
 import { Art } from "./Art";
 import { go, type Tab } from "./nav";
 import { ApiError, Loading, api, calendarUrl, changeCount, hush, learn, names, say, standalone, store, useAct } from "./shared";
-import { Also, Mark, Dock, Going, Hero, Note, Places, RankGrid, RankRow, Roster, Score, Stamp, TabBar, reorder, EventRow } from "./Ui";
+import { Also, Customize, Mark, Dock, Going, Hero, Note, Places, RankGrid, RankRow, Roster, Score, Stamp, TabBar, reorder, EventRow } from "./Ui";
 
 type Draft = { picks: string[]; dates: string[]; out: boolean; note: string };
 const empty: Draft = { picks: [], dates: [], out: false, note: "" };
@@ -50,7 +50,7 @@ export function FamilyPage({ code: linkCode, tab, at }: { code: string; tab: Tab
     return () => { document.removeEventListener("visibilitychange", again); removeEventListener("online", again); };
   }, [code, load]);
 
-  const face = state ? faceOf(state.me) + beardOf(state.me) : "";
+  const face = state ? fullOf(state.me) : "";
   useEffect(() => { if (face && code) wearIcon(face, code); }, [face, code]);
 
   if (needCode) return (
@@ -75,13 +75,14 @@ export function FamilyPage({ code: linkCode, tab, at }: { code: string; tab: Tab
 /** Your own page: your icon, your phone, and nothing else to look past. */
 function Me({ state, code, onState, onGuide }: { state: FamilyState; code: string; onState: Put; onGuide: () => void }) {
   const me = state.me, [open, setOpen] = useState(false), [trim, setTrim] = useState(false), { busy, act } = useAct();
-  const pick = (id: string) => (faceOf(me) + pinOf(me) + beardOf(me) === id ? (setOpen(false), setTrim(false)) : void act("Changing your icon…", async () => { onState(await api<FamilyState>({ action: "face", code, face: id })); setOpen(false); setTrim(false); scrollTo({ top: 0, behavior: "smooth" }); return "That’s you now."; }));
+  const pick = (id: string) => (fullOf(me) === id ? (setOpen(false), setTrim(false)) : void act("Changing your icon…", async () => { onState(await api<FamilyState>({ action: "face", code, face: id })); setOpen(false); setTrim(false); scrollTo({ top: 0, behavior: "smooth" }); return "That’s you now."; }));
+  if (trim) return <Customize id={fullOf(me)} title="Make it you" save="Save my look" busy={busy} onSave={pick} onClose={() => { setTrim(false); scrollTo(0, 0); }} />;
   return (
     <><Hero title={me} face={me} sub={homeOf(me) >= 0 ? HOUSES[homeOf(me)] : ""} />
       <main className="page" inert={busy} aria-busy={busy}>
         <section>{open ? <><h2>Pick your icon</h2><p className="hint">Faded ones belong to someone else.</p><IconGrid ids={ICONS.map((x) => x.id).filter((x) => !style().hidden.includes(x) || faceOf(me) === x)} who={me} off={(x) => { const w = wearer(x); return w && w !== me ? w : ""; }} onPick={pick} /><button type="button" className="btn" onClick={() => setOpen(false)}>Keep the one I have</button></>
           : <button type="button" className="btn" onClick={() => { setOpen(true); setTrim(false); }}>Change my icon</button>}</section>
-        {!open && hasBeards(me) && <section>{trim ? <><h2>Pick your facial hair</h2><BeardGrid who={me} onPick={pick} /><button type="button" className="btn" onClick={() => setTrim(false)}>Keep what I have</button></> : <button type="button" className="btn" onClick={() => setTrim(true)}>Change my facial hair</button>}</section>}
+        {!open && <button type="button" className="btn" onClick={() => setTrim(true)}>Customize my icon</button>}
         {!open && <button type="button" className="btn" onClick={onGuide}>Replay the guide</button>}
         <Install />
         <p className="hint">Not {me}? Open your own link instead.</p>

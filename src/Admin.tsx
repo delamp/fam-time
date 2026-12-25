@@ -1,12 +1,12 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState, type FormEvent } from "react";
-import { DINNERS, HOUSES, OUTINGS, PEOPLE, PLACE, dayWords, ranked, weekday, bestDays, clock, decided, everyone, faceOf, homeOf, iso, longDate, lookNow, monthName, nextMonths, outing, seasonIndex, seasonLook, shortDate, style, today, wearer, type AdminState, type Answer, type PersonLink, type Round, type Style, together, eventName, type AdminEv } from "./data";
+import { fullOf, DINNERS, HOUSES, OUTINGS, PEOPLE, PLACE, dayWords, ranked, weekday, bestDays, clock, decided, everyone, faceOf, homeOf, iso, longDate, lookNow, monthName, nextMonths, outing, seasonIndex, seasonLook, shortDate, style, today, wearer, type AdminState, type Answer, type PersonLink, type Round, type Style, together, eventName, type AdminEv } from "./data";
 import { Plan } from "./Family";
 import { Face, ICONS, Icon, IconGrid } from "./Face";
 import { Art } from "./Art";
 import { back, go } from "./nav";
 import { ApiError, cheer, HOME, Loading, Sure, api, changeCount, names, ownLink, resultText, say, shareText, store, useAct, useSaved } from "./shared";
-import { Also, Mark, Specials, By, Dock, Going, Hero, MonthBar, MonthGrid, Note, Places, RankGrid, RankRow, Roster, Row, Score, TabBar, reorder, soon, EventRow } from "./Ui";
+import { Also, Customize, Mark, Specials, By, Dock, Going, Hero, MonthBar, MonthGrid, Note, Places, RankGrid, RankRow, Roster, Row, Score, TabBar, reorder, soon, EventRow } from "./Ui";
 
 type Run = (body: Record<string, unknown>, done?: string) => Promise<boolean>;
 /** Inside one outing, answers and votes are that outing's own. */
@@ -334,12 +334,14 @@ function TheirAnswer({ who, x, many, run, busy }: { who: string; x: AdminEv; man
 function Person({ who, s, run, busy }: Page & { who: string }) {
   const x = s.links.find((y) => y.person === who)!, live = s.events.filter((y) => y.round.stage === "dates" || y.round.stage === "vote"), owed = live.filter((y) => y.round.open && !(y.round.stage === "dates" ? y.answers : y.votes).some((v) => v.person === who));
   const [show, setShow] = useState("");
+  if (show === "fit") return <Customize id={fullOf(who)} title={`${who}’s look`} save={`Save ${who}’s look`} busy={busy} onSave={(y) => void run({ action: "setface", person: who, face: y }, `${who}’s icon is changed.`).then((ok) => { if (ok) { setShow(""); scrollTo(0, 0); } })} onClose={() => { setShow(""); scrollTo(0, 0); }} />;
   return (
     <><Hero up="manage" face={who} title={who} sub={seen(x)} />
       <main className="page">
         {x.at === 0 ? <button className="btn primary" onClick={() => void shareText(invite(x))}>Text {who} the link</button> : owed.length > 0 && <button className="btn primary" onClick={() => void shareText(`${owed.length > 1 ? `Fam Time: we need your answers for ${names(owed.map((y) => eventName(y.round)))}. Open the app and tap each one:` : askText(owed[0].round)} ${ownLink(x.code)}`)}>Text {who} a reminder</button>}
         {live.map((y) => <TheirAnswer key={y.round.id + y.round.stage} who={who} x={y} many={live.length > 1} run={run} busy={busy} />)}
         {show !== "icon" ? <button className="btn" onClick={() => setShow("icon")}>Change {who}’s icon</button> : <section><h2>Pick an icon for {who}</h2><p className="hint">If someone else has it, they trade.</p><IconGrid ids={ICONS.map((y) => y.id)} who={who} onPick={(y) => void run({ action: "setface", person: who, face: y }, `${who}’s icon is changed.`).then((ok) => { if (ok) { setShow(""); scrollTo({ top: 0, behavior: "smooth" }); } })} /></section>}
+        {show !== "icon" && <button className="btn" onClick={() => setShow("fit")}>Customize {who}’s icon</button>}
         <section><h2>{who}’s link</h2><div className="stack">{x.at > 0 && <button type="button" className="btn" onClick={() => void shareText(invite(x))}>Text it again</button>}
           <button type="button" className="btn" onClick={() => void navigator.clipboard.writeText(ownLink(x.code)).then(() => say("ok", `${who}’s link is copied.`)).catch(() => say("err", "Couldn’t copy it. Text it instead."))}>Copy it</button>
           <Sure label="Replace it" ask={`${who}’s link will stop working, and you’ll need to text a new one.`} yes="Replace it" onYes={() => void run({ action: "newcode", person: who }, `${who} has a new link. Text it to them.`)} /></div></section>

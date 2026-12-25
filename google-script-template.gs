@@ -111,14 +111,14 @@ function change_(b) {
       if (row) put_(tab_('Free'), row._row, 1, vals); else append_('Free', vals);
       return familyState_(who);
     case 'face':
-      var mine = who_(b.code), worn = faces_(), want = text_(b.face, 4);
+      var mine = who_(b.code), worn = faces_(), want = text_(b.face, 12);
       if (!isFace_(want) || (style_().hidden.indexOf(bare_(want)) >= 0 && bare_(worn[mine]) !== bare_(want))) throw oops_('That icon isn’t on the list anymore. Pick another one.');
       Object.keys(worn).forEach(function (p) { if (p !== mine && bare_(worn[p]) === bare_(want)) throw oops_(p + ' has that one. Pick another one.'); });
       worn[mine] = want;
       props_().setProperty('faces', JSON.stringify(worn));
       return familyState_(mine);
     case 'setface':
-      var wear = faces_(), id = text_(b.face, 4);
+      var wear = faces_(), id = text_(b.face, 12);
       if (!known_(b.person) || !isFace_(id)) throw oops_('Pick an icon.');
       // If someone else has it, the two of them trade.
       Object.keys(wear).forEach(function (p) { if (p !== b.person && bare_(wear[p]) === bare_(id)) wear[p] = wear[b.person]; });
@@ -381,9 +381,9 @@ function faces_() {
   return out;
 }
 // An icon is like h3, or h3c to keep one look all year: b everyday, c Christmas, w winter.
-// The one with a choice of facial hair ends in a capital letter, like h1D or h1cD.
-function isFace_(x) { return typeof x === 'string' && /^([ah][1-9]\d?[bcw]?|h1[bcw]?[A-G])$/.test(x); }
-function bare_(x) { return String(x || '').replace(/[bcw]?[A-G]?$/, ''); }
+// What they've put on comes after a dash: hat, glasses, earrings, facial hair. h3-B0C0 is a ball cap and gold hoops.
+function isFace_(x) { return typeof x === 'string' && /^[ah][1-9]\d?[bcw]?([A-G]|-[0A-K][0A-H][0A-F][0A-I])?$/.test(x); }
+function bare_(x) { return String(x || '').replace(/[bcw]?([A-G]|-\w{4})?$/, ''); }
 function style_() { return JSON.parse(props_().getProperty('style') || '{"season":"auto","hidden":[]}'); }
 function known_(person) { return PEOPLE.some(function (l) { return l.indexOf(person) >= 0; }); }
 function clean_(r, b) {

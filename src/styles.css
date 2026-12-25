@@ -140,3 +140,5 @@ body.covered { overflow: hidden; } .more { position: fixed; inset: 0; z-index: 6
 .rosters { width: 100%; max-width: 440px; } .roster { gap: 10px; } .roster .face { max-width: 68px; margin: 0 auto; } .panel .roster + .roster { margin-top: 12px; }
 [data-theme=christmas] .hero .roster { margin: 6px 0 16px; } [data-theme=christmas] .hero .roster + .roster { margin-bottom: 24px; } [data-theme=winter] .hero .roster { gap: 10px; }
 [data-theme=christmas] .hero .roster li:not(.up-now) .face, .hero .roster li:not(.up-now) .face { opacity: .88; filter: grayscale(.45) brightness(.88); }
+/* ---- The closet */
+.closet { display: grid; gap: 18px; } .closet .icons { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); } .closet .icons .face { width: 84px; height: 84px; } .page:has(.closet) { padding-bottom: 150px; } .hero:has(+ .page .closet) .face.big { width: 124px; height: 124px; animation: none; }

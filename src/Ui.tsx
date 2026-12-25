@@ -1,10 +1,10 @@
 import type { ComponentChildren } from "preact";
-import { useState } from "react";
-import { PLACE, everyone, iso, longDate, lookNow, monthName, outing, shortDate, today, weekday, type Free, type Ranked, kids, withKids, together, eventName, type Round, specialIn, specialName, specialOn, type Special } from "./data";
+import { useEffect, useState } from "react";
+import { PLACE, everyone, iso, longDate, lookNow, monthName, outing, shortDate, today, weekday, type Free, type Ranked, kids, withKids, together, eventName, type Round, specialIn, specialName, specialOn, type Special, wearing } from "./data";
 import { hasMore, openMore } from "./More";
 import { cheer, names } from "./shared";
 import { Art } from "./Art";
-import { Face, Faces, Glyph, Icon } from "./Face";
+import { Closet, Face, Faces, Glyph, Icon } from "./Face";
 import { back, go, type Tab } from "./nav";
 
 const BULBS = ["#ffb71b", "#f2482b", "#a9d3f5", "#ffb9cf"];
@@ -49,6 +49,16 @@ export function Going({ id, treat, me = "" }: { id: string; treat?: string; me?:
 /** The big button that stays in reach of your thumb. */
 export const Dock = ({ children, bar = true }: { children: ComponentChildren; bar?: boolean }) => <div className={"dock" + (bar ? "" : " low")}><div>{children}</div></div>;
 
+/** Dress up one icon. The big picture and every choice show the whole look so far. */
+export function Customize({ id, title, save, busy, onSave, onClose }: { id: string; title: string; save: string; busy: boolean; onSave: (id: string) => void; onClose: () => void }) {
+  const [now, setNow] = useState(id), plain = wearing(id).base;
+  useEffect(() => scrollTo(0, 0), []);
+  return (
+    <><Hero title={title} icon={now} sub="Mix and match. Everyone sees it once you save." />
+      <main className="page" inert={busy} aria-busy={busy}><Closet id={now} onTry={setNow} /><div className="later">{now !== plain && <button type="button" className="inline" onClick={() => setNow(plain)}>Take it all off and start over</button>}<button type="button" className="inline" onClick={onClose}>Never mind, keep what I had</button></div></main>
+      <Dock><button type="button" className="btn primary" disabled={busy || now === id} onClick={() => onSave(now)}>{now === id ? "Try something on" : save}</button></Dock></>
+  );
+}
 /** The cake or heart on a day in the calendar. */
 export const Badge = ({ date }: { date: string }) => { const l = specialOn(date); return <>{[...new Set(l.map((x) => x.kind))].map((k) => <span key={k} className={"badge " + k} aria-hidden="true"><Glyph kind={k} /></span>)}</>; };
 export const specialSay = (date: string) => specialOn(date).map((x) => `${specialName(x)}. `).join("");

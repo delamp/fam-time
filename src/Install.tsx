@@ -1,3 +1,6 @@
+import { render } from "preact";
+import { wearing } from "./data";
+import { Icon } from "./Face";
 import { useEffect, useState } from "react";
 import { Hero } from "./Ui";
 import { say, standalone, store } from "./shared";
@@ -10,8 +13,18 @@ window.addEventListener("appinstalled", () => { store.set("fam-added", "yes"); s
 
 const ua = navigator.userAgent;
 const ios = /iphone|ipad|ipod/i.test(ua), android = /android/i.test(ua), samsung = /samsungbrowser/i.test(ua);
+/** A picture of an icon with everything on it, for the home screen. There are far too many mixes to keep one of each. */
+const snap = (id: string) => new Promise<string>((done) => {
+  const box = document.createElement("div"), img = new Image(), c = document.createElement("canvas");
+  render(<Icon id={id} look="base" />, box);
+  const svg = box.querySelector("svg")!; svg.setAttribute("width", "360"); svg.setAttribute("height", "360"); c.width = c.height = 180;
+  img.onload = () => { try { c.getContext("2d")!.drawImage(img, 0, 0, 180, 180); done(c.toDataURL("image/png")); } catch { done(""); } };
+  img.onerror = () => done("");
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
+});
 /** Makes the home screen icon this person's face. An empty id means we don't know who it is, so it gets the plain one. */
-export function wearIcon(id: string, code = "") {
+export async function wearIcon(full: string, code = "") {
+  const w = wearing(full), shaved = w.base === "h1" && w.hat + w.eyes + w.ears === "000" && /[A-G]/.test(w.beard), id = w.base + (shaved ? w.beard : "");
   if (!ios) {
     const href = id ? `faces/${id}.webmanifest` : "manifest.webmanifest", old = document.querySelector<HTMLLinkElement>("link[rel=manifest]");
     if (old?.getAttribute("href") === href || (old && !id)) return;
@@ -21,9 +34,11 @@ export function wearIcon(id: string, code = "") {
   }
   if (!id || standalone()) return;
   store.set("fam-face", id);
+  const pic = !shaved && w.hat + w.eyes + w.ears + w.beard !== "0000" ? await snap(full) : "";
+  store.set("fam-pic", pic);
+  document.querySelector<HTMLLinkElement>("link[rel=apple-touch-icon]")!.href = pic || `faces/${id}-192.png`;
   const at = new URLSearchParams(location.search).get("i");
   if (at === id) return;
-  document.querySelector<HTMLLinkElement>("link[rel=apple-touch-icon]")!.href = `faces/${id}-192.png`;
   const to = `?k=${code}&i=${id}#${code}`;
   // Safari picks the icon up while the page loads, so the first time, load once more with it in place.
   if (!at && store.get("fam-face") === id) location.replace(to); else history.replaceState(history.state, "", to);

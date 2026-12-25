@@ -25,15 +25,15 @@
 // So there the personal code and face go before the #, and with no manifest the icon keeps this exact address.
 (function () {
   var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /macintosh/i.test(navigator.userAgent));
-  var m = document.querySelector('link[rel=manifest]'), k = location.hash.slice(1), own = /^[a-z]+-[a-z0-9]{8}$/i.test(k), was = '', face = '';
-  try { was = localStorage.getItem('fam-code') || ''; face = localStorage.getItem('fam-face') || ''; } catch (e) {}
+  var m = document.querySelector('link[rel=manifest]'), k = location.hash.slice(1), own = /^[a-z]+-[a-z0-9]{8}$/i.test(k), was = '', face = '', pic = '';
+  try { was = localStorage.getItem('fam-code') || ''; face = localStorage.getItem('fam-face') || ''; pic = localStorage.getItem('fam-pic') || ''; } catch (e) {}
   // Elsewhere the manifest comes back with the right face as soon as we know whose link this is.
   if (ios || own || was) m.remove();
   if (!ios) return;
   var i = new URLSearchParams(location.search).get('i') || (was === k ? face : '');
   if (!/^[ah][1-9]\d?[A-G]?$/.test(i)) i = '';
   if (own) try { history.replaceState(history.state, '', '?k=' + k + (i ? '&i=' + i : '') + '#' + k); } catch (e) {}
-  if (i) document.querySelector('link[rel=apple-touch-icon]').href = 'faces/' + i + '-192.png';
+  if (i) document.querySelector('link[rel=apple-touch-icon]').href = (i === face && pic) || 'faces/' + i + '-192.png';
 })();
 </script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -15,12 +15,19 @@ export type Style = { season: "auto" | "base" | "christmas" | "winter"; hidden: 
 let FACES: Record<string, string> = {}, STYLE: Style = { season: "auto", hidden: [] };
 export function setFaces(f: Record<string, string>, s?: Style) { FACES = f; if (s) STYLE = s; }
 /** The icon without its look or facial hair, and the look if they chose to keep one all year. */
-export const bare = (id: string) => id.replace(/[bcw]?[A-G]?$/, "");
+export const bare = (id: string) => /^[ah]\d\d?/.exec(id)?.[0] ?? "";
+/** Takes an icon apart: h1c-B0C0 is face h1, its Christmas look, then hat, glasses, earrings and facial hair. */
+export function wearing(id: string) {
+  const m = /^[ah]\d\d?([bcw]?)(?:([A-G])|-(\w)(\w)(\w)(\w))?$/.exec(id);
+  return { base: bare(id), pin: m?.[1] ?? "", hat: m?.[3] ?? "0", eyes: m?.[4] ?? "0", ears: m?.[5] ?? "0", beard: m?.[6] ?? m?.[2] ?? "0" };
+}
+export type Wearing = ReturnType<typeof wearing>;
+export const wear = (x: Wearing) => { const a = x.hat + x.eyes + x.ears + x.beard; return x.base + x.pin + (a === "0000" ? "" : `-${a}`); };
 export const PINS = { b: "base", c: "christmas", w: "winter" } as const;
-export const pinOf = (person: string) => (/([bcw])[A-G]?$/.exec(FACES[person] ?? "")?.[1] ?? "") as "" | keyof typeof PINS;
-/** The facial hair they picked, if their icon has a choice. */
-export const beardOf = (person: string) => /[A-G]$/.exec(FACES[person] ?? "")?.[0] ?? "";
+export const pinOf = (person: string) => wearing(FACES[person] ?? "").pin as "" | keyof typeof PINS;
 export const faceOf = (person: string) => (FACES[person] ? bare(FACES[person]) : "") || `a${everyone().indexOf(person) + 1}`;
+/** Their icon with everything they've put on it. */
+export const fullOf = (person: string) => FACES[person] || faceOf(person);
 export const wearer = (id: string) => [...everyone(), ...kids()].find((p) => faceOf(p) === id) ?? "";
 export const style = () => STYLE;
 /** Christmas hats in December, winter hats in January and February, and no hats after that. */
