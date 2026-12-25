@@ -2,7 +2,7 @@ import { useState } from "react";
 import { PINS, everyone, faceOf, fullOf, kids, lookNow, pinOf, wear, wearer, wearing } from "./data";
 import type { Special } from "./data";
 import { HEADS, type Look } from "./Heads";
-import { type Acc, BEARDS, BRUSH, EARRINGS, EYEWEAR, HATS, brush, earrings, eyewear, hat } from "./Wear";
+import { type Acc, BEARDS, BRUSH, EARRINGS, EYEWEAR, HATS, type Side, brush, earOf, earrings, eyewear, hat, oneEar } from "./Wear";
 
 // Eight animal faces, in the same order as the people list. Names stay out of this public file.
 const K = "#15182b", W = "#fff", eyes = (y: number, gap = 9, c = K) => <g fill={c}><circle cx={32 - gap} cy={y} r="3.200" /><circle cx={32 + gap} cy={y} r="3.200" /><g fill={W}><circle cx={33 - gap} cy={y - 1} r="1" /><circle cx={33 + gap} cy={y - 1} r="1" /></g></g>;
@@ -53,12 +53,17 @@ export function IconGrid({ ids, who, off, onPick }: { ids: string[]; who: string
 const TABS = [["hat", "Hats"], ["eyes", "Glasses and shades"], ["ears", "Earrings"], ["beard", "Facial hair"]] as const;
 /** The closet: try things on, one kind at a time. Nothing is saved until they say so. */
 export function Closet({ id, onTry }: { id: string; onTry: (id: string) => void }) {
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("hat"), w = wearing(id), animal = w.base[0] === "a", own = ICONS.find((x) => x.id === w.base)!.own;
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("hat"), [picked, setPicked] = useState<Side | "">(""), w = wearing(id), animal = w.base[0] === "a", own = ICONS.find((x) => x.id === w.base)!.own;
+  const ear = earOf(w.ears === "0" ? own.ears : w.ears), side = picked || (ear.kind === "A" ? "both" : ear.side);
+  // The three gold drops are made for one ear, so they start there.
+  const hang = (v: string, on: Side) => { const k = oneEar(v, on); return wear({ ...w, ears: k === own.ears ? "0" : k }); };
   const list: { name: string; to: string; on: boolean }[] = tab === "hat"
     ? [...[["b", "No hat"], ["", "Match the season"], ["c", "Christmas"], ["w", "Winter"]].map(([pin, name]) => ({ name, to: wear({ ...w, pin, hat: "0" }), on: w.hat === "0" && w.pin === pin })), ...HATS.map(([v, name]) => ({ name, to: wear({ ...w, pin: "", hat: v }), on: w.hat === v }))]
-    : (tab === "eyes" ? EYEWEAR : tab === "ears" ? EARRINGS : animal ? BRUSH : BEARDS).map(([v, name]) => ({ name, to: wear({ ...w, [tab]: v === own[tab] ? "0" : v }), on: (w[tab] === "0" ? own[tab] : w[tab]) === v }));
+    : tab === "ears" ? EARRINGS.map(([v, name]) => ({ name, to: hang(v, v === "G" && !picked && ear.kind !== "G" ? "right" : side), on: ear.kind === v }))
+    : (tab === "eyes" ? EYEWEAR : animal ? BRUSH : BEARDS).map(([v, name]) => ({ name, to: wear({ ...w, [tab]: v === own[tab] ? "0" : v }), on: (w[tab] === "0" ? own[tab] : w[tab]) === v }));
   return (
     <section className="closet"><div className="chips" role="group" aria-label="What to change">{TABS.map(([v, name]) => <button key={v} type="button" aria-pressed={tab === v} onClick={() => setTab(v)}>{name}</button>)}</div>
+      {tab === "ears" && <div className="chips" role="group" aria-label="Which ear">{([["both", "Both ears"], ["left", "Left side"], ["right", "Right side"]] as const).map(([v, name]) => <button key={v} type="button" aria-pressed={side === v} onClick={() => { setPicked(v); if (ear.kind !== "A") onTry(hang(ear.kind, v)); }}>{name}</button>)}</div>}
       <div className="icons">{list.map((x) => <button key={x.name} type="button" aria-pressed={x.on} onClick={() => onTry(x.to)}><Icon id={x.to} /><small>{x.name}</small></button>)}</div></section>
   );
 }

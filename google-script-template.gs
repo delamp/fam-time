@@ -382,7 +382,7 @@ function faces_() {
 }
 // An icon is like h3, or h3c to keep one look all year: b everyday, c Christmas, w winter.
 // What they've put on comes after a dash: hat, glasses, earrings, facial hair. h3-B0C0 is a ball cap and gold hoops.
-function isFace_(x) { return typeof x === 'string' && /^[ah][1-9]\d?[bcw]?([A-G]|-[0A-K][0A-H][0A-F][0A-I])?$/.test(x); }
+function isFace_(x) { return typeof x === 'string' && /^[ah][1-9]\d?[bcw]?([A-G]|-[0A-K][0A-H][0A-S][0A-I])?$/.test(x); }
 function bare_(x) { return String(x || '').replace(/[bcw]?([A-G]|-\w{4})?$/, ''); }
 function style_() { return JSON.parse(props_().getProperty('style') || '{"season":"auto","hidden":[]}'); }
 function known_(person) { return PEOPLE.some(function (l) { return l.indexOf(person) >= 0; }); }

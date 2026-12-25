@@ -4,7 +4,12 @@ import type { ComponentChildren } from "preact";
 export type Acc = { hat: string; eyes: string; ears: string; beard: string };
 export const HATS: [string, string][] = [["B", "Ball cap"], ["C", "Beanie"], ["D", "Bucket hat"], ["E", "Fedora"], ["F", "Cowboy hat"], ["G", "Beret"], ["H", "Headband"], ["I", "Bow"], ["J", "Crown"], ["K", "Party hat"]];
 export const EYEWEAR: [string, string][] = [["A", "None"], ["B", "Round red"], ["C", "Cat-eye"], ["D", "Square"], ["E", "Gold wire"], ["F", "Shades"], ["G", "Aviators"], ["H", "Heart shades"]];
-export const EARRINGS: [string, string][] = [["A", "None"], ["B", "Silver hoops"], ["C", "Gold hoops"], ["D", "Diamond studs"], ["E", "Gold studs"], ["F", "Pearl drops"]];
+export const EARRINGS: [string, string][] = [["A", "None"], ["B", "Silver hoops"], ["C", "Gold hoops"], ["D", "Diamond studs"], ["E", "Gold studs"], ["F", "Pearl drops"], ["G", "Triple gold drops"]];
+/** Earrings can go on one side. B to G are both ears, H to M just the left of the picture, N to S just the right. */
+export type Side = "both" | "left" | "right";
+const SIDES: Side[] = ["both", "left", "right"];
+export const oneEar = (k: string, side: Side) => (k < "B" ? k : String.fromCharCode(k.charCodeAt(0) + 6 * SIDES.indexOf(side)));
+export const earOf = (k: string): { kind: string; side: Side } => { const n = k < "B" ? 0 : Math.floor((k.charCodeAt(0) - 66) / 6); return { kind: k < "B" ? k : String.fromCharCode(k.charCodeAt(0) - 6 * n), side: SIDES[n] ?? "both" }; };
 export const BEARDS: [string, string][] = [["A", "None"], ["B", "Stubble"], ["C", "Short beard"], ["H", "Full beard"], ["G", "Long beard"], ["D", "Goatee"], ["I", "Chin patch"], ["E", "Mustache"], ["F", "Chin strap"]];
 export const BRUSH: [string, string][] = [["A", "None"], ["E", "Mustache"], ["D", "Goatee"], ["G", "Long beard"]];
 const K = "#15182b", W = "#fff", GOLD = "#ffb71b", FRAME = "#22202b";
@@ -39,8 +44,12 @@ export const eyewear = (k: string) => lenses[k] ?? null;
 /** One earring, hung at the bottom of an ear. */
 const ring = (k: string, gold: string) => k === "B" ? <circle cx="0" cy="0" r="4" fill="none" stroke="#e8ecf2" strokeWidth="2.400" /> : k === "C" ? <circle cx="0" cy="1" r="6" fill="none" stroke={gold} strokeWidth="2.600" />
   : k === "D" ? <><circle cy="-3.500" r="3.200" fill="#dff3ff" stroke="#9fb9cc" strokeWidth="1" /><circle cx="-1" cy="-4.500" r="1" fill={W} /></> : k === "E" ? <circle cy="-3.500" r="3" fill={gold} stroke="#a86f00" strokeWidth=".8" />
-  : k === "F" ? <>{s("M0-4V2", gold, 1.800)}<circle cy="5" r="4" fill="#fdf6ea" stroke="#cbbfa9" strokeWidth="1" /><circle cx="-1.200" cy="3.800" r="1.200" fill={W} /></> : null;
-export const earrings = (k: string, x = 24.500, y = 66, size = 1, mid = 50, gold = GOLD) => <>{[mid - (mid === 50 ? 50 - x : x), mid + (mid === 50 ? 50 - x : x)].map((cx) => <g key={cx} transform={`translate(${cx} ${y}) scale(${size})`}>{ring(k, gold)}</g>)}</>;
+  : k === "F" ? <>{s("M0-4V2", gold, 1.800)}<circle cy="5" r="4" fill="#fdf6ea" stroke="#cbbfa9" strokeWidth="1" /><circle cx="-1.200" cy="3.800" r="1.200" fill={W} /></>
+  : k === "G" ? <>{[[5.500, -7], [.8, -4.500], [-3.900, -2.500]].map(([x, y]) => <g key={x} transform={`translate(${x} ${y})`}><circle cy="0" r="1.900" fill="none" stroke="#8a6200" strokeWidth="2.200" /><circle cy="0" r="1.900" fill="none" stroke={gold} strokeWidth="1.200" /><path d="M-.9 2.500H.9L2.200 13Q2.200 15.500 0 15.500T-2.200 13Z" fill={gold} stroke="#8a6200" strokeWidth=".8" strokeLinejoin="round" />{s("M-.3 6V11.500", "#fff3c4", .9)}</g>)}</> : null;
+export const earrings = (k: string, x = 24.500, y = 66, size = 1, mid = 50, gold = GOLD) => {
+  const { kind, side } = earOf(k), out = mid === 50 ? 50 - x : x;
+  return <>{([["left", -1], ["right", 1]] as const).filter(([v]) => side === "both" || side === v).map(([v, d]) => <g key={v} transform={`translate(${mid + d * out} ${y}) scale(${kind === "G" ? d * size : size} ${size})`}>{ring(kind, gold)}</g>)}</>;
+};
 
 /** Hats sit with their brim near y = 32. The headband and the bow leave the hair alone. */
 export const covers = (k: string) => !"HI".includes(k);
