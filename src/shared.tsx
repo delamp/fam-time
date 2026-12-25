@@ -33,7 +33,7 @@ export function dress(look: "base" | "christmas" | "winter" = lookNow()) {
 async function once<T>(body: string, ms: number): Promise<Reply<T>> {
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms);
   // Plain text on purpose: Google's script service can't answer the extra check browsers send for JSON.
-  try { return (await (await fetch(API, { method: "POST", redirect: "follow", signal: stop.signal, headers: { "content-type": "text/plain;charset=utf-8" }, body })).json()) as Reply<T>; }
+  try { return (await (await fetch(API, { method: "POST", redirect: "follow", keepalive: body.length < 60000, signal: stop.signal, headers: { "content-type": "text/plain;charset=utf-8" }, body })).json()) as Reply<T>; }
   finally { clearTimeout(t); }
 }
 export async function api<T>(body: Record<string, unknown>): Promise<T> {

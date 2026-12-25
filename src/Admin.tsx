@@ -334,7 +334,7 @@ function TheirAnswer({ who, x, many, run, busy }: { who: string; x: AdminEv; man
 function Person({ who, s, run, busy }: Page & { who: string }) {
   const x = s.links.find((y) => y.person === who)!, live = s.events.filter((y) => y.round.stage === "dates" || y.round.stage === "vote"), owed = live.filter((y) => y.round.open && !(y.round.stage === "dates" ? y.answers : y.votes).some((v) => v.person === who));
   const [show, setShow] = useState("");
-  if (show === "fit") return <Customize id={fullOf(who)} title={`${who}’s look`} save={`Save ${who}’s look`} busy={busy} onSave={(y) => void run({ action: "setface", person: who, face: y }, `${who}’s icon is changed.`).then((ok) => { if (ok) { setShow(""); scrollTo(0, 0); } })} onClose={() => { setShow(""); scrollTo(0, 0); }} />;
+  if (show === "fit") return <Customize id={fullOf(who)} title={`${who}’s look`} save={`Save ${who}’s look`} busy={busy} onSave={(y) => run({ action: "setface", person: who, face: y }, `${who}’s icon is changed.`).then((ok) => { if (ok) { setShow(""); scrollTo(0, 0); } return ok; })} onClose={() => { setShow(""); scrollTo(0, 0); }} />;
   return (
     <><Hero up="manage" face={who} title={who} sub={seen(x)} />
       <main className="page">

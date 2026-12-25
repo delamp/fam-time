@@ -28,7 +28,7 @@ export function FamilyPage({ code: linkCode, tab, at }: { code: string; tab: Tab
   const [guide, setGuide] = useState(() => !seenGuide());
   const { busy, act } = useAct();
   const setState = (s: FamilyState, c = code) => { setS(s); store.set("fam-last", JSON.stringify({ code: c, s })); };
-  const load = useCallback(async (c: string) => {
+  const load = useCallback(async (c: string, quiet = false) => {
     const before = changeCount();
     try {
       const s = await api<FamilyState>({ action: "state", code: c, app: standalone() });
@@ -36,6 +36,7 @@ export function FamilyPage({ code: linkCode, tab, at }: { code: string; tab: Tab
       store.set("fam-code", c); keep(c); setCode(c); setState(s, c); setError(""); setNeedCode(false);
     } catch (e) {
       const x = e as ApiError;
+      if (quiet && x.code !== "bad_code") return;
       setError(x.message);
       if (!kept(c)) wearIcon("");
       if (x.code === "bad_code") { setNeedCode(true); store.set("fam-last", ""); }
@@ -47,8 +48,12 @@ export function FamilyPage({ code: linkCode, tab, at }: { code: string; tab: Tab
     if (!code) return;
     const again = () => { if (document.visibilityState === "visible") void load(code); };
     document.addEventListener("visibilitychange", again); addEventListener("online", again);
-    return () => { document.removeEventListener("visibilitychange", again); removeEventListener("online", again); };
+    // While it's open, look for new answers and new icons every so often, and when they change tabs.
+    const t = setInterval(() => { if (document.visibilityState === "visible" && changeCount() % 2 === 0) void load(code, true); }, 45000);
+    return () => { document.removeEventListener("visibilitychange", again); removeEventListener("online", again); clearInterval(t); };
   }, [code, load]);
+  const was = useRef(tab);
+  useEffect(() => { if (was.current !== tab) { was.current = tab; if (code && changeCount() % 2 === 0) void load(code, true); } }, [tab, code, load]);
 
   const face = state ? fullOf(state.me) : "";
   useEffect(() => { if (face && code) wearIcon(face, code); }, [face, code]);
@@ -75,12 +80,12 @@ export function FamilyPage({ code: linkCode, tab, at }: { code: string; tab: Tab
 /** Your own page: your icon, your phone, and nothing else to look past. */
 function Me({ state, code, onState, onGuide }: { state: FamilyState; code: string; onState: Put; onGuide: () => void }) {
   const me = state.me, [open, setOpen] = useState(false), [trim, setTrim] = useState(false), { busy, act } = useAct();
-  const pick = (id: string) => (fullOf(me) === id ? (setOpen(false), setTrim(false)) : void act("Changing your icon…", async () => { onState(await api<FamilyState>({ action: "face", code, face: id })); setOpen(false); setTrim(false); scrollTo({ top: 0, behavior: "smooth" }); return "That’s you now."; }));
+  const pick = async (id: string) => (fullOf(me) === id ? (setOpen(false), setTrim(false), true) : act("Changing your icon…", async () => { onState(await api<FamilyState>({ action: "face", code, face: id })); setOpen(false); setTrim(false); scrollTo({ top: 0, behavior: "smooth" }); return "That’s you now."; }));
   if (trim) return <Customize id={fullOf(me)} title="Make it you" save="Save my look" busy={busy} onSave={pick} onClose={() => { setTrim(false); scrollTo(0, 0); }} />;
   return (
     <><Hero title={me} face={me} sub={homeOf(me) >= 0 ? HOUSES[homeOf(me)] : ""} />
       <main className="page" inert={busy} aria-busy={busy}>
-        <section>{open ? <><h2>Pick your icon</h2><p className="hint">Faded ones belong to someone else.</p><IconGrid ids={ICONS.map((x) => x.id).filter((x) => !style().hidden.includes(x) || faceOf(me) === x)} who={me} off={(x) => { const w = wearer(x); return w && w !== me ? w : ""; }} onPick={pick} /><button type="button" className="btn" onClick={() => setOpen(false)}>Keep the one I have</button></>
+        <section>{open ? <><h2>Pick your icon</h2><p className="hint">Faded ones belong to someone else.</p><IconGrid ids={ICONS.map((x) => x.id).filter((x) => !style().hidden.includes(x) || faceOf(me) === x)} who={me} off={(x) => { const w = wearer(x); return w && w !== me ? w : ""; }} onPick={(x) => void pick(x)} /><button type="button" className="btn" onClick={() => setOpen(false)}>Keep the one I have</button></>
           : <button type="button" className="btn" onClick={() => { setOpen(true); setTrim(false); }}>Change my icon</button>}</section>
         {!open && <button type="button" className="btn" onClick={() => setTrim(true)}>Customize my icon</button>}
         {!open && <button type="button" className="btn" onClick={onGuide}>Replay the guide</button>}

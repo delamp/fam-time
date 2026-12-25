@@ -142,3 +142,5 @@ body.covered { overflow: hidden; } .more { position: fixed; inset: 0; z-index: 6
 [data-theme=christmas] .hero .roster li:not(.up-now) .face, .hero .roster li:not(.up-now) .face { opacity: .88; filter: grayscale(.45) brightness(.88); }
 /* ---- The closet */
 .closet { display: grid; gap: 18px; } .closet .icons { grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); } .closet .icons .face { width: 84px; height: 84px; } .page:has(.closet) { padding-bottom: 150px; } .hero:has(+ .page .closet) .face.big { width: 124px; height: 124px; animation: none; }
+/* Still waiting on them, but you can tell what they have on. */
+[data-theme=christmas] .hero .roster li:not(.up-now) .face, .hero .roster li:not(.up-now) .face { opacity: .82; filter: grayscale(.15) brightness(.94); }

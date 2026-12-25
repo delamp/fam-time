@@ -1,11 +1,11 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PLACE, everyone, iso, longDate, lookNow, monthName, outing, shortDate, today, weekday, type Free, type Ranked, kids, withKids, together, eventName, type Round, specialIn, specialName, specialOn, type Special, wearing } from "./data";
 import { hasMore, openMore } from "./More";
 import { cheer, names } from "./shared";
 import { Art } from "./Art";
 import { Closet, Face, Faces, Glyph, Icon } from "./Face";
-import { back, go, type Tab } from "./nav";
+import { back, go, leaving, type Tab } from "./nav";
 
 const BULBS = ["#ffb71b", "#f2482b", "#a9d3f5", "#ffb9cf"];
 /** What each theme hangs at the top of the screen. */
@@ -50,13 +50,21 @@ export function Going({ id, treat, me = "" }: { id: string; treat?: string; me?:
 export const Dock = ({ children, bar = true }: { children: ComponentChildren; bar?: boolean }) => <div className={"dock" + (bar ? "" : " low")}><div>{children}</div></div>;
 
 /** Dress up one icon. The big picture and every choice show the whole look so far. */
-export function Customize({ id, title, save, busy, onSave, onClose }: { id: string; title: string; save: string; busy: boolean; onSave: (id: string) => void; onClose: () => void }) {
-  const [now, setNow] = useState(id), plain = wearing(id).base;
-  useEffect(() => scrollTo(0, 0), []);
+export function Customize({ id, title, save, busy, onSave, onClose }: { id: string; title: string; save: string; busy: boolean; onSave: (id: string) => Promise<boolean>; onClose: () => void }) {
+  const [now, setNow] = useState(id), plain = wearing(id).base, done = useRef(false);
+  // However they leave (another tab, the back button, closing the app), what they tried on is kept. Only "never mind" drops it.
+  const keep = async () => { if (done.current || now === id) return true; done.current = true; const ok = await onSave(now); if (!ok) done.current = false; return ok; };
+  const last = useRef(keep); last.current = keep; leaving.current = () => last.current();
+  useEffect(() => {
+    scrollTo(0, 0);
+    const f = () => { if (document.visibilityState === "hidden") void last.current(); };
+    document.addEventListener("visibilitychange", f);
+    return () => { document.removeEventListener("visibilitychange", f); leaving.current = null; void last.current(); };
+  }, []);
   return (
-    <><Hero title={title} icon={now} sub="Mix and match. Everyone sees it once you save." />
-      <main className="page" inert={busy} aria-busy={busy}><Closet id={now} onTry={setNow} /><div className="later">{now !== plain && <button type="button" className="inline" onClick={() => setNow(plain)}>Take it all off and start over</button>}<button type="button" className="inline" onClick={onClose}>Never mind, keep what I had</button></div></main>
-      <Dock><button type="button" className="btn primary" disabled={busy || now === id} onClick={() => onSave(now)}>{now === id ? "Try something on" : save}</button></Dock></>
+    <><Hero title={title} icon={now} sub="Mix and match. It saves by itself when you leave." />
+      <main className="page" inert={busy} aria-busy={busy}><Closet id={now} onTry={setNow} /><div className="later">{now !== plain && <button type="button" className="inline" onClick={() => setNow(plain)}>Take it all off and start over</button>}<button type="button" className="inline" onClick={() => { done.current = true; onClose(); }}>Never mind, keep what I had</button></div></main>
+      <Dock><button type="button" className="btn primary" disabled={busy || now === id} onClick={() => void keep()}>{now === id ? "Try something on" : save}</button></Dock></>
   );
 }
 /** The cake or heart on a day in the calendar. */
